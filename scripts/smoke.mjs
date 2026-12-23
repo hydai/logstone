@@ -21,6 +21,17 @@ const checks = [
     )],
 ];
 
+// A cold set can require 13 extra Lodestone requests. Keep this out of the daily run.
+const setPath = `${character}/equipment`;
+if (process.argv.includes('--equipment')) {
+  const validItem = item => item?.Name && item.Icon && item.Slot && Number.isInteger(item.ItemLevel);
+  checks.push(
+    ['equipment-body', `${setPath}/Body`, d => validItem(d.Equipment) && d.Equipment.Slot === 'Body'],
+    ['equipment-set', setPath, d => named(d.Equipment) && d.Equipment.some(item => item.Slot === 'Body') &&
+      d.Equipment.every(item => validItem(item) && Number.isFinite(Date.parse(item.FetchedAt)))],
+  );
+}
+
 const english = new Map();
 
 for (const dc of ['na', 'jp']) {
@@ -28,7 +39,7 @@ for (const dc of ['na', 'jp']) {
     const url = new URL(path, base);
     url.searchParams.set('dc', dc);
     try {
-      const res = await fetch(url, { headers: { Origin: origin }, signal: AbortSignal.timeout(15000) });
+      const res = await fetch(url, { headers: { Origin: origin }, signal: AbortSignal.timeout(path === setPath ? 60000 : 15000) });
       if (!res.ok) throw Error(`HTTP ${res.status}`);
       if (res.headers.get('access-control-allow-origin') !== origin) throw Error('CORS');
       const cache = res.headers.get('x-cache-status');

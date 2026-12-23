@@ -7,7 +7,60 @@ import { createEnv, stubFetch, workerRequest } from './helpers/env';
 const tooltip = readFileSync(new URL('./fixtures/equipment.html', import.meta.url), 'utf8');
 const request = (suffix: string) => workerRequest(`/character/12345678/equipment${suffix}`);
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+const profile = readFileSync(new URL('./fixtures/profile-na.html', import.meta.url), 'utf8');
+
+describe('whole equipment set', () => {
+  test('shares profile and slot entries both ways, pacing only missing tooltips', async () => {
+    vi.useFakeTimers();
+    const { env, kv } = createEnv();
+    const calls = stubFetch(url => new Response(url.includes('tooltip') ? tooltip : profile));
+    const single = await worker.fetch(request('/Body'), env);
+    const first = await single.json();
+    await vi.advanceTimersByTimeAsync(1000);
+    await worker.fetch(workerRequest('/character/12345678'), env);
+    const pending = worker.fetch(request(''), env);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(calls).toHaveLength(3);
+    await vi.runAllTimersAsync();
+    const response = await pending;
+    expect(response.headers.get('X-Cache-Status')).toBe('MISS');
+    const data = await response.json();
+    expect(data.FetchedAt).toBe(first.FetchedAt);
+    expect(data.Equipment.map(item => item.Slot)).toEqual(['MainHand', 'Head', 'Body', 'SoulCrystal']);
+    expect(data.Equipment[2]).toEqual({ ...first.Equipment, FetchedAt: first.FetchedAt });
+    expect(calls.map(c => c.url.split('/').pop())).toEqual(['3', '12345678', '0', '2', '13']);
+    expect(kv.size).toBe(5);
+    const hit = await worker.fetch(request(''), env);
+    expect(hit.headers.get('X-Cache-Status')).toBe('HIT');
+    expect(await hit.json()).toEqual(data);
+    expect((await worker.fetch(request('/Head'), env)).headers.get('X-Cache-Status')).toBe('HIT');
+    expect(calls).toHaveLength(5);
+  });
+
+  test('an empty profile gear list needs no tooltip requests', async () => {
+    const calls = stubFetch(() => new Response(profile.replaceAll('character__item_icon__img', 'empty')));
+    const response = await worker.fetch(request(''), createEnv().env);
+    expect(await response.json()).toMatchObject({ CharacterID: 12345678, Equipment: [] });
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each([404, 429])('stops on tooltip HTTP %i without caching a partial set', async status => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { env, kv } = createEnv();
+    const calls = stubFetch(url => url.endsWith('/tooltip/2') ? new Response('', { status })
+      : new Response(url.includes('tooltip') ? tooltip : profile));
+    const pending = worker.fetch(request(''), env);
+    await vi.advanceTimersByTimeAsync(5000);
+    const response = await pending;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'upstream' });
+    expect(calls).toHaveLength(3);
+    expect([...kv.keys()]).toEqual([cacheKey('character', 'na', '12345678'), cacheKey('equipment', 'na', '12345678', 'MainHand')]);
+  });
+});
 
 describe('single equipment slot', () => {
   test('separates the actual item, glamour and both levels; caches by language and slot', async () => {

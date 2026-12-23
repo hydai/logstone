@@ -1,5 +1,5 @@
 import { CharacterParser } from './parsers/character-parser';
-import { equipmentSlot, parseEquipment } from './parsers/equipment-parser';
+import { EQUIPMENT_SLOTS, equipmentSlot, parseEquipment } from './parsers/equipment-parser';
 import { ClassJobParser } from './parsers/classjob-parser';
 import { AchievementsParser } from './parsers/achievements-parser';
 import { FreeCompanyParser } from './parsers/freecompany-parser';
@@ -24,8 +24,8 @@ export interface Env {
   CACHE_TTL: string;
 }
 
-interface CacheEntry {
-  data: any;
+interface CacheEntry<T> {
+  data: T;
   timestamp: number;
 }
 
@@ -52,7 +52,7 @@ export default {
 
     // 處理不同的路徑
     const characterMatch = url.pathname.match(/^\/character\/(\d+)$/);
-    const equipmentMatch = url.pathname.match(/^\/character\/(\d+)\/equipment\/([^/]+)$/);
+    const equipmentMatch = url.pathname.match(/^\/character\/(\d+)\/equipment(?:\/([^/]+))?$/);
     const classJobMatch = url.pathname.match(/^\/character\/(\d+)\/classjob$/);
     const achievementsMatch = url.pathname.match(/^\/character\/(\d+)\/achievements$/);
     const freecompanyMatch = url.pathname.match(/^\/freecompany\/(\d+)$/);
@@ -97,15 +97,45 @@ async function handleCharacterRequest(characterId: string, request: Request, env
   }
 }
 
-async function handleEquipmentRequest(characterId: string, name: string, request: Request, env: Env): Promise<Response> {
+async function handleEquipmentRequest(characterId: string, name: string | undefined, request: Request, env: Env): Promise<Response> {
   try {
     const dc = parseDc(new URL(request.url));
-    const [slot, box] = equipmentSlot(name);
-    return await respondWithCache(request, env, cacheKey('equipment', dc, characterId, slot), TTL_DEFAULT, async () => {
-      const url = `https://${dc}.finalfantasyxiv.com/lodestone/character/${characterId}/equipment/tooltip/${box}`;
-      const html = await fetchUpstreamText(url);
-      return { CharacterID: Number(characterId), Equipment: parseEquipment(html, slot) };
-    });
+    // Pace misses within this request only. Hits never wait or trigger a tooltip fetch.
+    let fetchedTooltip = false;
+    const readSlot = ([slot, box]: ReturnType<typeof equipmentSlot>) =>
+      loadCached(env, cacheKey('equipment', dc, characterId, slot), TTL_DEFAULT, async () => {
+        if (fetchedTooltip) await new Promise(resolve => setTimeout(resolve, 1500));
+        fetchedTooltip = true;
+        const url = `https://${dc}.finalfantasyxiv.com/lodestone/character/${characterId}/equipment/tooltip/${box}`;
+        const html = await fetchUpstreamText(url);
+        return { CharacterID: Number(characterId), Equipment: parseEquipment(html, slot) };
+      });
+
+    if (name !== undefined) return cachedResponse(request, await readSlot(equipmentSlot(name)));
+
+    const profile = await loadCached(env, cacheKey('character', dc, characterId), TTL_DEFAULT, () =>
+      fetchCharacterData(characterId, dc)
+    );
+    const equipped = new Set(profile.data.Character.Gear.map((item: { Slot: string }) => item.Slot));
+    const items = [];
+    let { timestamp, hit } = profile;
+    for (const entry of EQUIPMENT_SLOTS) {
+      if (!equipped.has(entry[0])) continue;
+      try {
+        const item = await readSlot(entry);
+        items.push(withFetchedAt(item.data.Equipment, item.timestamp));
+        timestamp = Math.min(timestamp, item.timestamp);
+        hit = hit && item.hit;
+      } catch (error) {
+        // A listed item disappearing is not evidence that the character does not exist.
+        if (error instanceof UpstreamError && error.status === 404) {
+          throw new UpstreamError(502, `Missing tooltip for equipped slot ${entry[0]}`);
+        }
+        throw error;
+      }
+    }
+    // Never persist a second snapshot that could outlive its constituent entries.
+    return cachedResponse(request, { data: { CharacterID: Number(characterId), Equipment: items }, timestamp, hit });
   } catch (error) {
     return errorResponse(error, request);
   }
@@ -252,19 +282,29 @@ async function respondWithCache(
   ttlFactor: number,
   load: () => Promise<object>
 ): Promise<Response> {
+  return cachedResponse(request, await loadCached(env, key, ttlFactor, load));
+}
+
+function cachedResponse(request: Request, entry: CacheEntry<object> & { hit: boolean }): Response {
+  return createResponse(JSON.stringify(withFetchedAt(entry.data, entry.timestamp)), request, entry.hit ? 'HIT' : 'MISS');
+}
+
+async function loadCached<T extends object>(
+  env: Env, key: string, ttlFactor: number, load: () => Promise<T>
+): Promise<CacheEntry<T> & { hit: boolean }> {
   const ttl = parseInt(env.CACHE_TTL || '86400') * ttlFactor; // seconds
 
   const cached = await env.LOGSTONE.get(key);
   if (cached) {
-    const cacheEntry: CacheEntry = JSON.parse(cached);
+    const cacheEntry: CacheEntry<T> = JSON.parse(cached);
 
     if (Date.now() - cacheEntry.timestamp < ttl * 1000) {
-      return createResponse(JSON.stringify(withFetchedAt(cacheEntry.data, cacheEntry.timestamp)), request, 'HIT');
+      return { ...cacheEntry, hit: true };
     }
   }
 
   const data = await load();
-  const cacheEntry: CacheEntry = { data, timestamp: Date.now() };
+  const cacheEntry: CacheEntry<T> = { data, timestamp: Date.now() };
   try {
     // KV drops the entry once it is no longer served, so no entry stays in KV for good.
     await env.LOGSTONE.put(key, JSON.stringify(cacheEntry), {
@@ -276,7 +316,7 @@ async function respondWithCache(
     console.error(`Could not save ${key} in KV:`, error);
   }
 
-  return createResponse(JSON.stringify(withFetchedAt(data, cacheEntry.timestamp)), request, 'MISS');
+  return { ...cacheEntry, hit: false };
 }
 
 // Answers a failure with its status and `{ "error": <code> }`. 5xx are logged as errors. A 403 from

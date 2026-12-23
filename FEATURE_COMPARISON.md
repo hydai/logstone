@@ -10,6 +10,7 @@
   - 支援分頁功能
 - [x] 寵物收集 (`/character/{id}/minions`)
 - [x] 坐騎收集 (`/character/{id}/mounts`)
+- [x] 單件與整套裝備 (`/character/{id}/equipment/{slot}`、`/character/{id}/equipment`)，含物品等級、需求等級與幻化名稱
 - [x] 角色搜尋 (`/search/character`)
   - 依名字和伺服器搜尋，每一筆附自由部隊
   - 支援分頁功能（官網最多 20 頁）
@@ -114,6 +115,7 @@
 - 角色基本資料
 - 職業等級
 - 成就（含分頁）
+- 單件與整套裝備
 - 自由部隊資料
 - 部隊成員（含分頁）
 - 寵物收集

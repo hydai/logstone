@@ -666,6 +666,14 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 
 `Icon` 是實際裝備圖示，未必與角色頁相同。`ItemLevel` 是單件物品等級，並非平均裝等。沒有需求等級或幻化時，`EquipLevel` 或 `Glamour` 為 `null`。依角色、官網語言和格位快取 24 小時，失敗不快取。
 
+### 11. 整套裝備
+
+`GET /character/{id}/equipment?dc=na` 回傳 `CharacterID`、`Equipment` 陣列和 `FetchedAt`。每件裝備與單件格式相同，另附自己的 `FetchedAt`。順序與 `Character.Gear` 一致，只讀有圖示的 13 種支援格位，不含 `Facewear`。空裝回傳 `[]`。不計算平均裝等。
+
+整套查詢共用角色頁和單件快取，不另存整套快照。全部命中才回 `X-Cache-Status: HIT`；最外層 `FetchedAt` 是角色頁及各件裝備中最早的取得時間，換裝後不同格位資料可能不同步。首次查詢最多需要 1 次角色頁和 13 次提示框請求，同一查詢的提示框依序讀取，兩次未命中間隔 1.5 秒。只需看一件時請用單件 API。
+
+若角色頁列出的裝備提示框回 404、遭限流或無法解析，整套回 502 `upstream`，不回傳殘缺清單。已成功取得的單件仍可重用，失敗的格位不快取。
+
 ## 資料時間（FetchedAt）
 
 每個成功的回應最外層都有 `FetchedAt`（ISO 8601 格式的字串，例如 `"2026-11-08T02:30:00.000Z"`），是 Worker 從官網抓到這份資料的時間。快取命中時是當初抓的時間，不是這次請求的時間，可以拿它判斷資料有多舊。
@@ -740,7 +748,7 @@ npm test
 npx tsc --noEmit   # 型別檢查
 ```
 
-要用 `test.html` 手動測試 9 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
+要用 `test.html` 手動測試 11 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
 
 ```bash
 npm run test:ui
@@ -762,9 +770,9 @@ npm run test:ui
 LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 ```
 
-也可在 `npm run dev` 啟動後執行 `LOGSTONE_URL=http://127.0.0.1:8787 node scripts/smoke.mjs`。
+也可在 `npm run dev` 啟動後執行 `LOGSTONE_URL=http://127.0.0.1:8787 node scripts/smoke.mjs`。加上 `--equipment` 會額外檢查兩種語言的 `Body` 和整套裝備（合計 22 次 API 請求，請選身體格有裝備的角色）。冷查詢會產生多次官網請求，預設排程不啟用。
 
-腳本以 `https://ff14.tw` 為 Origin，依序查詢 9 個端點的 NA、JP 版本，檢查 CORS、快取標頭、FetchedAt、必要資料、成就和收藏品的日文名稱，以及自由部隊搜尋的資料中心篩選、分頁與 ID 格式。這會產生 18 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
+腳本以 `https://ff14.tw` 為 Origin，依序查詢 9 個端點的 NA、JP 版本（不含兩個裝備端點），檢查 CORS、快取標頭、FetchedAt、必要資料、成就和收藏品的日文名稱，以及自由部隊搜尋的資料中心篩選、分頁與 ID 格式。這會產生 18 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
 
 在 GitHub Settings → Secrets and variables → Actions → Variables 設定 `LOGSTONE_URL` 後，`smoke.yml` 才會執行（每日 UTC 04:23 或手動觸發）。失敗時會開一張附有執行日誌連結的 GitHub Issue；同名的機器人 Issue 尚未關閉時不重複開單，確認恢復後請手動關閉。郵件通知依 GitHub 個人設定。可用 `CHARACTER_ID` 和 `FC_ID` 覆寫 `test.html` 的範例 ID。請選擇成就、寵物、坐騎皆公開且非空的角色；若回傳 403、404 或空資料，先確認樣本是否仍符合條件。
 
@@ -781,6 +789,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 ├── src/
 │   ├── index.ts              # 主程式進入點，路由處理
 │   ├── parsers/              # HTML 解析器
+│   │   ├── equipment-parser.ts      # 單件及整套裝備共用的提示框解析
 │   │   ├── character-parser.ts     # 角色資料解析
 │   │   ├── classjob-parser.ts      # 職業等級解析
 │   │   ├── achievements-parser.ts   # 成就資料解析

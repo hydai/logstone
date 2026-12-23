@@ -46,6 +46,7 @@ npx tsc --noEmit
    - CORS: Supports ff14.tw domains only
 
 2. **Parsers** (`src/parsers/`): Specialized HTML parsers using htmlparser2
+   - `equipment-parser.ts`: actual item, glamour and levels for `/character/{id}/equipment/{slot}` and `/character/{id}/equipment`. Both share per-slot 24h KV entries; the set uses the profile's equipped slots except Facewear, fetches misses sequentially, and reports the oldest FetchedAt. Do not add tooltip requests to the profile route.
    - `character-parser.ts`: Character profile data (enhanced with FC/PvP info, and the icon and dyes of each gear slot)
    - `classjob-parser.ts`: Job levels for all classes
    - `achievements-parser.ts`: Achievement lists with pagination
@@ -127,7 +128,7 @@ The `wrangler.toml` file contains:
 
 ### Implemented ✅
 - Character profile with FC/PvP associations
-- Character gear: the icon and dyes of each slot
+- Character gear: the icon and dyes of each slot; separate single-slot and whole-set tooltip endpoints for equipment names, glamour and item levels
 - All job levels (combat, crafting, gathering, special)
 - Achievement system with pagination
 - Free Company details (all fields from nodestone)
@@ -140,7 +141,7 @@ The `wrangler.toml` file contains:
 - Cross-world Linkshells (CWLS)
 - Linkshells
 - PvP Team details
-- Equipment names and item levels
+- Average item level
 
 ## Common Patterns
 

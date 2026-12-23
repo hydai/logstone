@@ -250,6 +250,21 @@
         </div>
 
         <div class="section">
+            <h2>裝備詳細資料</h2>
+            <p>使用上方角色 ID。整套裝備首次查詢可能需要 20 秒以上。</p>
+            <label for="equipment-slot">格位：</label>
+            <select id="equipment-slot">
+                <option>MainHand</option><option>OffHand</option><option>Head</option>
+                <option selected>Body</option><option>Hands</option><option>Legs</option>
+                <option>Feet</option><option>Earrings</option><option>Necklace</option>
+                <option>Bracelets</option><option>Ring1</option><option>Ring2</option><option>SoulCrystal</option>
+            </select>
+            <button onclick="testEquipment(false)">查單件</button>
+            <button onclick="testEquipment(true)">查整套</button>
+            <div id="equipment-result" class="result" style="display:none;"></div>
+        </div>
+
+        <div class="section">
             <h2>成就分頁測試</h2>
             <div class="input-group">
                 <label>角色 ID：</label>
@@ -438,6 +453,19 @@
         }
 
         // 角色相關測試
+        async function testEquipment(all) {
+            const id = document.getElementById('characterId').value.trim();
+            if (!/^\d+$/.test(id)) return alert('請輸入數字角色 ID');
+            const slot = all ? '' : '/' + document.getElementById('equipment-slot').value;
+            const buttons = document.querySelectorAll('#equipment-slot ~ button');
+            buttons.forEach(button => button.disabled = true);
+            try {
+                await makeRequest(`/character/${id}/equipment${slot}`, 'equipment-result');
+            } finally {
+                buttons.forEach(button => button.disabled = false);
+            }
+        }
+
         function testCharacter() {
             const characterId = document.getElementById('characterId').value;
             if (!characterId) {
