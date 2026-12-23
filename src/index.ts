@@ -1,4 +1,5 @@
 import { CharacterParser } from './parsers/character-parser';
+import { estimateAverageItemLevel } from './lib/item-level';
 import { EQUIPMENT_SLOTS, equipmentSlot, parseEquipment } from './parsers/equipment-parser';
 import { ClassJobParser } from './parsers/classjob-parser';
 import { AchievementsParser } from './parsers/achievements-parser';
@@ -135,7 +136,12 @@ async function handleEquipmentRequest(characterId: string, name: string | undefi
       }
     }
     // Never persist a second snapshot that could outlive its constituent entries.
-    return cachedResponse(request, { data: { CharacterID: Number(characterId), Equipment: items }, timestamp, hit });
+    const data = {
+      CharacterID: Number(characterId),
+      Equipment: items,
+      EstimatedAverageItemLevel: estimateAverageItemLevel(profile.data.Character.ActiveClassJob?.Key, items),
+    };
+    return cachedResponse(request, { data, timestamp, hit });
   } catch (error) {
     return errorResponse(error, request);
   }

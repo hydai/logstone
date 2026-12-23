@@ -28,6 +28,8 @@ describe('whole equipment set', () => {
     expect(response.headers.get('X-Cache-Status')).toBe('MISS');
     const data = await response.json();
     expect(data.FetchedAt).toBe(first.FetchedAt);
+    // Bard: two weapon slots, head and body; no other armor, ignore the soul crystal.
+    expect(data.EstimatedAverageItemLevel).toBe(260);
     expect(data.Equipment.map(item => item.Slot)).toEqual(['MainHand', 'Head', 'Body', 'SoulCrystal']);
     expect(data.Equipment[2]).toEqual({ ...first.Equipment, FetchedAt: first.FetchedAt });
     expect(calls.map(c => c.url.split('/').pop())).toEqual(['3', '12345678', '0', '2', '13']);
@@ -42,7 +44,7 @@ describe('whole equipment set', () => {
   test('an empty profile gear list needs no tooltip requests', async () => {
     const calls = stubFetch(() => new Response(profile.replaceAll('character__item_icon__img', 'empty')));
     const response = await worker.fetch(request(''), createEnv().env);
-    expect(await response.json()).toMatchObject({ CharacterID: 12345678, Equipment: [] });
+    expect(await response.json()).toMatchObject({ CharacterID: 12345678, Equipment: [], EstimatedAverageItemLevel: null });
     expect(calls).toHaveLength(1);
   });
 

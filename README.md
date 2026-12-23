@@ -668,7 +668,9 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 
 ### 11. 整套裝備
 
-`GET /character/{id}/equipment?dc=na` 回傳 `CharacterID`、`Equipment` 陣列和 `FetchedAt`。每件裝備與單件格式相同，另附自己的 `FetchedAt`。順序與 `Character.Gear` 一致，只讀有圖示的 13 種支援格位，不含 `Facewear`。空裝回傳 `[]`。不計算平均裝等。
+`GET /character/{id}/equipment?dc=na` 回傳 `CharacterID`、`Equipment` 陣列和 `FetchedAt`。每件裝備與單件格式相同，另附自己的 `FetchedAt`。順序與 `Character.Gear` 一致，只讀有圖示的 13 種支援格位，不含 `Facewear`。空裝回傳 `[]`。
+
+`EstimatedAverageItemLevel` 是整套回應最外層的平均裝等估算（整數或 `null`），不是官網提供的數值，也不增加上游請求。一般以 12 格計算，空格算 0，雙手武器計兩格，青魔只計 10 格防具及飾品；不計靈魂水晶和面部配飾。無法判定武器類型、未支援的職業（如漁夫）等情況回 `null`。換裝期間或穿著同時佔多格的舊裝時可能與遊戲不同，詳見[計算依據與限制](docs/equipment-tooltips.md)。
 
 整套查詢共用角色頁和單件快取，不另存整套快照。全部命中才回 `X-Cache-Status: HIT`；最外層 `FetchedAt` 是角色頁及各件裝備中最早的取得時間，換裝後不同格位資料可能不同步。首次查詢最多需要 1 次角色頁和 13 次提示框請求，同一查詢的提示框依序讀取，兩次未命中間隔 1.5 秒。只需看一件時請用單件 API。
 

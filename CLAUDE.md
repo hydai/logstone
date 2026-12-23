@@ -136,12 +136,13 @@ The `wrangler.toml` file contains:
 - Minion and mount collections
 - Character search by name and world, each match with its Free Company
 - Free Company search by name and world
+- EstimatedAverageItemLevel on whole equipment sets, calculated by `src/lib/item-level.ts` (nullable, not an official value)
 
 ### Not Implemented ❌
 - Cross-world Linkshells (CWLS)
 - Linkshells
 - PvP Team details
-- Average item level
+- Exact in-game average item level for ambiguous weapon and multi-slot gear cases
 
 ## Common Patterns
 
