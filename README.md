@@ -685,7 +685,7 @@ yarn dev
 
 ## 測試
 
-單元測試用 vitest，不連網路：官網的頁面換成照真實結構手寫的假頁面（放在 `test/fixtures/`，名字都是假的）。vitest 5.1.0 需要 Node ^22.12、^24 或 26 以上，測試是在 Node 24 上跑的：
+單元測試用 vitest，不連網路：官網的頁面換成照真實結構手寫的假頁面（放在 `test/fixtures/`，名字都是假的）。vitest 5.1.2 需要 Node ^22.12、^24 或 26 以上，測試是在 Node 24 上跑的：
 
 ```bash
 npm test

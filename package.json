@@ -1,5 +1,6 @@
 {
-  "name": "nodestone-worker",
+  "name": "logstone",
+  "private": true,
   "version": "1.0.0",
   "description": "Cloudflare Workers version of Nodestone - FFXIV Lodestone parser",
   "main": "src/index.ts",
@@ -18,7 +19,7 @@
     "@cloudflare/workers-types": "^4.20240117.0",
     "@types/node": "^24.0.0",
     "typescript": "^5.0.0",
-    "vitest": "5.1.0",
+    "vitest": "5.1.2",
     "wrangler": "^4.0.0"
   }
 }
