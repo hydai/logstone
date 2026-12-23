@@ -4,7 +4,7 @@
     "module": "ESNext",
     "lib": ["ES2021"],
     "jsx": "react",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "types": ["@cloudflare/workers-types"],
     "noEmit": true,
     "isolatedModules": true,

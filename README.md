@@ -24,6 +24,8 @@ Cloudflare Workers 版本的 Nodestone - FFXIV Lodestone 解析服務。提供�
 
 ### 1. 安裝依賴
 
+建議使用 Node.js 24（與 CI 一致）。Wrangler 4.177.0 需要 Node.js 22.19 以上。
+
 ```bash
 yarn install
 ```
