@@ -1,5 +1,7 @@
 # 功能對比：Nodestone vs Logstone
 
+下列勾選狀態描述 Logstone，不代表 Nodestone 已提供未勾選的功能。各上游的實作、授權、官網相容性及可重用部分見 [CWLS、Linkshell 與 PvP Team 上游調查](docs/upstream-review.md)。
+
 ## 已實作功能 ✅
 
 ### 角色相關
@@ -39,7 +41,7 @@
 ### 其他
 - [ ] 伺服器元資料 (Meta)
 
-## 可從 Nodestone 取得的完整資料
+## 歷史欄位參考（非 Nodestone 現行 API 支援清單）
 
 ### 角色資料 (Character)
 ```json
