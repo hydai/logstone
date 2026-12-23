@@ -15,16 +15,13 @@ const checks = [
   ['company', company, d => d.FreeCompany?.Name],
   ['members', `${company}/members`, d => named(d.Members)],
   ['search', '/search/character?name=Aoi', d => named(d.Results) && d.Pagination?.Total > 0],
+  ['company-search', '/search/freecompany?name=Moon&world=_dc_Gaia&page=2', d =>
+    named(d.Results) && d.Pagination?.Page === 2 && d.Results.every(row =>
+      typeof row.ID === 'string' && /^\d+$/.test(row.ID) && row.DC === 'Gaia' && row.World
+    )],
 ];
 
 const english = new Map();
-// Opt in until the new endpoint is deployed to the scheduled check's target.
-if (process.argv.includes('--freecompany-search')) {
-  checks.push(['company-search', '/search/freecompany?name=Moon&world=_dc_Gaia&page=2', d =>
-    named(d.Results) && d.Pagination?.Page === 2 && d.Results.every(row =>
-      typeof row.ID === 'string' && /^\d+$/.test(row.ID) && row.DC === 'Gaia' && row.World
-    )]);
-}
 
 for (const dc of ['na', 'jp']) {
   for (const [label, path, valid] of checks) {
