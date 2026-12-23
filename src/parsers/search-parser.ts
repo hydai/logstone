@@ -3,6 +3,8 @@ import { Element, Document, isTag } from 'domhandler';
 import { ParseError } from '../lib/http';
 import * as searchSelectors from '../lib/lodestone-css-selectors/search/character.json';
 
+import * as companyEntry from '../lib/lodestone-css-selectors/search/freecompany.json';
+
 interface SelectorDefinition {
   selector: string;
   attribute?: string;
@@ -21,8 +23,18 @@ export interface CharacterSearchResult {
   } | null;
 }
 
-export interface CharacterSearchData {
-  Results: CharacterSearchResult[];
+export interface FreeCompanySearchResult {
+  ID: string;
+  Name: string;
+  World: string;
+  DC: string;
+  GrandCompany: string;
+  ActiveMemberCount: number | null;
+  Crest: string[];
+}
+
+interface SearchData<T> {
+  Results: T[];
   Pagination: {
     Page: number;
     PageTotal: number;
@@ -30,8 +42,14 @@ export interface CharacterSearchData {
   };
 }
 
-export class CharacterSearchParser {
-  parse(html: string): CharacterSearchData {
+export type CharacterSearchData = SearchData<CharacterSearchResult>;
+export type FreeCompanySearchData = SearchData<FreeCompanySearchResult>;
+
+// Both searches share the same window, entry wrappers, empty notice and pager.
+abstract class SearchParser<T> {
+  protected abstract extractResult(element: Element): T | null;
+
+  parse(html: string): SearchData<T> {
     const document = parseDocument(html);
 
     // The window wraps the content of the Lodestone pages these parsers read. A page without it is an
@@ -65,8 +83,8 @@ export class CharacterSearchParser {
     };
   }
 
-  private extractResults(document: Document): CharacterSearchResult[] {
-    const results: CharacterSearchResult[] = [];
+  private extractResults(document: Document): T[] {
+    const results: T[] = [];
 
     for (const element of this.querySelectorAll(document, searchSelectors.ENTRY.ROOT.selector)) {
       const result = this.extractResult(element);
@@ -78,41 +96,12 @@ export class CharacterSearchParser {
     return results;
   }
 
-  // A row is listed only with a character ID and a name: without them there is nobody to show or to look up.
-  private extractResult(element: Element): CharacterSearchResult | null {
-    const entry = searchSelectors.ENTRY;
-
-    const id = Number(this.extractField(element, entry.ID)?.ID);
-    const name = this.extractField(element, entry.NAME) || '';
-    if (!Number.isSafeInteger(id) || id <= 0 || !name) {
-      return null;
-    }
-
-    const server = this.extractField(element, entry.SERVER);
-
-    // The company ID stays text: it has 19 digits, more than a number holds exactly.
-    // The link is the company's own, next to the link of the character, so a character without one has no company.
-    const companyId: string | undefined = this.extractField(element, entry.FREE_COMPANY.ID)?.ID;
-    const freeCompany = companyId
-      ? { ID: companyId, Name: this.extractField(element, entry.FREE_COMPANY.NAME) || '' }
-      : null;
-
-    return {
-      ID: id,
-      Name: name,
-      World: server?.World ?? '',
-      DC: server?.DC ?? '',
-      Avatar: this.extractField(element, entry.AVATAR) || '',
-      FreeCompany: freeCompany
-    };
-  }
-
   // The pager says "Page 1 of 20" on the English site and "1ページ / 20ページ" on the Japanese one, and
   // the total says "1000 Total" or "1000 件": the regexes take the numbers and leave the words alone. A
   // total may be written with thousands separators ("1,000"), and toNumber reads those whole.
   // This is the pagination of a page that lists somebody: without a pager it is the first of one page,
   // and without a total, the total is the number of rows listed.
-  private extractPagination(document: Document, rows: number): CharacterSearchData['Pagination'] {
+  private extractPagination(document: Document, rows: number): SearchData<T>['Pagination'] {
     const pages = this.extractField(document, searchSelectors.PAGE_INFO);
     const total = this.extractField(document, searchSelectors.TOTAL);
 
@@ -123,14 +112,14 @@ export class CharacterSearchParser {
     };
   }
 
-  private toNumber(value: unknown): number | null {
+  protected toNumber(value: unknown): number | null {
     const number = typeof value === 'string' ? Number.parseInt(value.replaceAll(',', ''), 10) : NaN;
     return Number.isNaN(number) ? null : number;
   }
 
   // What a selector definition finds below the node: the text, or the attribute, of the first element
   // it matches, put through its regex when it has one. Nothing found is null.
-  private extractField(node: Document | Element, definition: SelectorDefinition): any {
+  protected extractField(node: Document | Element, definition: SelectorDefinition): any {
     const element = this.querySelector(node, definition.selector);
     if (!element) return null;
 
@@ -308,5 +297,47 @@ export class CharacterSearchParser {
       console.error('Regex error:', e, 'for regex:', regex);
       return null;
     }
+  }
+}
+
+export class CharacterSearchParser extends SearchParser<CharacterSearchResult> {
+  protected extractResult(element: Element): CharacterSearchResult | null {
+    const entry = searchSelectors.ENTRY;
+    const id = Number(this.extractField(element, entry.ID)?.ID);
+    const name = this.extractField(element, entry.NAME);
+    if (!Number.isSafeInteger(id) || id <= 0 || !name) return null;
+
+    const server = this.extractField(element, entry.SERVER);
+    const companyId: string | undefined = this.extractField(element, entry.FREE_COMPANY.ID)?.ID;
+    return {
+      ID: id,
+      Name: name,
+      World: server?.World ?? '',
+      DC: server?.DC ?? '',
+      Avatar: this.extractField(element, entry.AVATAR) || '',
+      FreeCompany: companyId
+        ? { ID: companyId, Name: this.extractField(element, entry.FREE_COMPANY.NAME) || '' }
+        : null
+    };
+  }
+}
+
+export class FreeCompanySearchParser extends SearchParser<FreeCompanySearchResult> {
+  protected extractResult(element: Element): FreeCompanySearchResult | null {
+    // Company IDs exceed Number.MAX_SAFE_INTEGER. Keep the original digits.
+    const id = this.extractField(element, companyEntry.ID)?.ID;
+    const name = this.extractField(element, companyEntry.NAME);
+    if (!id || !name) return null;
+
+    const server = this.extractField(element, companyEntry.SERVER);
+    return {
+      ID: id,
+      Name: name,
+      World: server?.World ?? '',
+      DC: server?.DC ?? '',
+      GrandCompany: this.extractField(element, companyEntry.GRAND_COMPANY) ?? '',
+      ActiveMemberCount: this.toNumber(this.extractField(element, companyEntry.ACTIVE_MEMBERS)),
+      Crest: companyEntry.CREST_LAYERS.map(layer => this.extractField(element, layer)).filter(Boolean)
+    };
   }
 }

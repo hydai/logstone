@@ -38,7 +38,7 @@ npx tsc --noEmit
 1. **Entry Point** (`src/index.ts`): Handles HTTP routing, CORS, KV caching and error responses
    - Character routes: `/character/{id}`, `/character/{id}/classjob`, `/character/{id}/achievements`, `/character/{id}/minions`, `/character/{id}/mounts`
    - Free Company routes: `/freecompany/{id}`, `/freecompany/{id}/members`
-   - Search route: `/search/character?name=&world=&page=` (never cached: no KV, no Cache API)
+   - Search routes: `/search/character` and `/search/freecompany` with `?name=&world=&page=` (never cached: no KV, no Cache API)
    - Language site: All endpoints accept `?dc={na|jp}` parameter (defaults to `na`); `dc` picks which language site of Lodestone is read (`na` = English, `jp` = Japanese), so `jp` gives Japanese text
    - Cache TTL: 24 hours for basic data, 48 hours for achievements/collections
    - Every success carries `FetchedAt`, the ISO time the data was fetched from Lodestone (a cache hit reports the time of the first fetch)
@@ -53,7 +53,7 @@ npx tsc --noEmit
    - `freecompany-members-parser.ts`: FC member lists with pagination
    - `minion-parser.ts`: Minion collection data (name and icon of each minion)
    - `mount-parser.ts`: Mount collection data (name and icon of each mount)
-   - `search-parser.ts`: Character search results with pagination (each match with its Free Company)
+   - `search-parser.ts`: Character and Free Company search with shared pagination and separate row parsers
 
 3. **Shared helpers** (`src/lib/`):
    - `http.ts`: the error classes (`BadRequestError`, `UpstreamError`, `ParseError`) with `errorStatus()`, `fetchUpstreamText()` (every failure to talk to Lodestone becomes an `UpstreamError`), `cacheKey()` with `CACHE_VERSION`, `withFetchedAt()`, `parseDc()`, `parsePage()` and `MOBILE_USER_AGENT`
@@ -99,7 +99,8 @@ npx tsc --noEmit
   - `Dyes` holds the `#rrggbb` of each coat that has paint (`painted_cover`), the first coat and then the second (`div.stain2-mirage`); `no_paint` and `unpaitable` (as the page spells it) coats give none
   - The page has no box 5 (the belt is gone); a box the parser does not know is not read. No captured page wears glasses, so the markup of `icon-c--glasses` with an item is assumed to be the one of the other slots
 
-- **Character Search** (`/search/character`):
+- **Character Search and Free Company Search** (`/search/character`, `/search/freecompany`):
+  - The Free Company route reads `/lodestone/freecompany/` with the same parameters via `FreeCompanySearchParser`. Its ID is always a string; `Crest` lists layers bottom to top, `ActiveMemberCount` is a number or null.
   - Parameters: `name` (1 to 40 characters after trimming, counted by character rather than UTF-16 unit), `world` (empty, `_dc_<DataCenter>` or a world name, letters only), `page` (1 to 20, the most Lodestone shows) and `dc`; a value outside these rules, or any other parameter (Lodestone's own `worldname`, a typo), is a 400, so a misspelled filter never becomes a search of every world
   - Reads `https://{dc}.finalfantasyxiv.com/lodestone/character/?q=&worldname=&page=` and parses it with `CharacterSearchParser`
   - The pager ("Page 1 of 20" / "1ページ / 20ページ") and the total ("1000 Total" / "1000 件") are read as numbers, never by the words around them; a total may have thousands separators ("1,000" is 1000)
@@ -133,9 +134,9 @@ The `wrangler.toml` file contains:
 - Free Company members with pagination
 - Minion and mount collections
 - Character search by name and world, each match with its Free Company
+- Free Company search by name and world
 
 ### Not Implemented ❌
-- Free Company search
 - Cross-world Linkshells (CWLS)
 - Linkshells
 - PvP Team details
@@ -161,6 +162,7 @@ The `wrangler.toml` file contains:
 - **CSS Selectors**: Start from upstream (`xivapi/lodestone-css-selectors`) and keep the local changes in `lodestone-css-selectors/`:
   - `profile/classjob.json` is upstream's file at commit 245db29, byte for byte
   - `profile/mount.json` and `profile/minion.json` are written for the mobile pages
+  - `search/freecompany.json` uses the entry fields from 245db29, with a string ID and ordered crest layers. Page selectors are shared with character search.
   - `search/character.json` is upstream's file at commit 245db29 plus `ENTRY.FREE_COMPANY` (the company's ID and name) and `TOTAL`
   - `freecompany/freecompany.json`: the `GRAND_COMPANY` and `RANKING` regexes also read the Japanese page, and the grand company name comes without the space before its standing
   - `profile/gearset.json` is removed: it read item tooltips that Lodestone no longer writes into the page. The gear is read in `character-parser.ts` instead (see Character Gear)

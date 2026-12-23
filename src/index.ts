@@ -5,7 +5,7 @@ import { FreeCompanyParser } from './parsers/freecompany-parser';
 import { FreeCompanyMembersParser } from './parsers/freecompany-members-parser';
 import { MinionParser } from './parsers/minion-parser';
 import { MountParser } from './parsers/mount-parser';
-import { CharacterSearchParser, type CharacterSearchData } from './parsers/search-parser';
+import { CharacterSearchParser, FreeCompanySearchParser } from './parsers/search-parser';
 import {
   BadRequestError,
   MOBILE_USER_AGENT,
@@ -57,7 +57,6 @@ export default {
     const freecompanyMembersMatch = url.pathname.match(/^\/freecompany\/(\d+)\/members$/);
     const minionsMatch = url.pathname.match(/^\/character\/(\d+)\/minions$/);
     const mountsMatch = url.pathname.match(/^\/character\/(\d+)\/mounts$/);
-    const characterSearchMatch = url.pathname.match(/^\/search\/character$/);
 
     if (characterMatch) {
       return handleCharacterRequest(characterMatch[1], request, env);
@@ -73,8 +72,10 @@ export default {
       return handleMinionsRequest(minionsMatch[1], request, env);
     } else if (mountsMatch) {
       return handleMountsRequest(mountsMatch[1], request, env);
-    } else if (characterSearchMatch) {
-      return handleCharacterSearchRequest(request);
+    } else if (url.pathname === '/search/character') {
+      return handleSearchRequest(request, 'character');
+    } else if (url.pathname === '/search/freecompany') {
+      return handleSearchRequest(request, 'freecompany');
     } else {
       return new Response('Not Found', { status: 404 });
     }
@@ -434,12 +435,14 @@ const SEARCH_PARAMETERS = new Set(['name', 'world', 'page', 'dc']);
 // A search is kept nowhere. Not in KV: its free plan allows 1,000 writes a day, and searches are more
 // frequent than looking up a character. Not in the Cache API either, which would do but is not needed.
 // FetchedAt is the time of this fetch.
-async function handleCharacterSearchRequest(request: Request): Promise<Response> {
+type SearchKind = 'character' | 'freecompany';
+
+async function handleSearchRequest(request: Request, kind: SearchKind): Promise<Response> {
   try {
     const url = new URL(request.url);
     const dc = parseDc(url);
     const { name, world, page } = parseSearchQuery(url);
-    const data = await fetchCharacterSearchData(name, world, page, dc);
+    const data = await fetchSearchData(kind, name, world, page, dc);
     return createResponse(JSON.stringify(withFetchedAt(data, Date.now())), request);
   } catch (error) {
     return errorResponse(error, request);
@@ -476,14 +479,15 @@ function parseSearchQuery(url: URL): { name: string; world: string; page: number
   return { name, world, page };
 }
 
-async function fetchCharacterSearchData(
+async function fetchSearchData(
+  kind: SearchKind,
   name: string,
   world: string,
   page: number,
   dc: 'na' | 'jp'
-): Promise<CharacterSearchData> {
+) {
   // URLSearchParams escapes the name, whatever it holds, so Lodestone reads the name as it was typed.
-  const url = new URL(`https://${dc}.finalfantasyxiv.com/lodestone/character/`);
+  const url = new URL(`https://${dc}.finalfantasyxiv.com/lodestone/${kind}/`);
   url.searchParams.set('q', name);
   url.searchParams.set('worldname', world);
   url.searchParams.set('page', String(page));
@@ -503,6 +507,6 @@ async function fetchCharacterSearchData(
   }
 
   // 解析 HTML 並提取搜尋結果
-  const parser = new CharacterSearchParser();
+  const parser = kind === 'freecompany' ? new FreeCompanySearchParser() : new CharacterSearchParser();
   return parser.parse(html);
 }

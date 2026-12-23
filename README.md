@@ -6,11 +6,11 @@ Cloudflare Workers 版本的 Nodestone - FFXIV Lodestone 解析服務。提供�
 
 - 🚀 使用 Cloudflare Workers 部署，全球低延遲
 - 💾 整合 KV 儲存進行智慧快取，減少對 Lodestone 的請求
-- ⏱️ 分層快取策略（基本資料 24 小時，成就/收藏品 48 小時；角色搜尋不快取）
+- ⏱️ 分層快取策略（基本資料 24 小時，成就/收藏品 48 小時；兩種搜尋都不快取）
 - 🔄 自動處理快取過期和更新
 - 🕒 每個成功的回應都有 `FetchedAt`，標明資料是什麼時候從官網抓的
 - 🚦 失敗時回傳對應的狀態碼和錯誤代碼（400、403、404、502、500）
-- 📄 支援分頁查詢（成就、部隊成員、角色搜尋）
+- 📄 支援分頁查詢（成就、部隊成員、角色搜尋、自由部隊搜尋）
 - 🎮 完整資料支援：
   - 角色基本資料（含 FreeCompany、ActiveClassJob、PvPTeam 資訊）
   - 職業等級（戰鬥、製作、採集、特殊內容）
@@ -19,6 +19,7 @@ Cloudflare Workers 版本的 Nodestone - FFXIV Lodestone 解析服務。提供�
   - 部隊成員列表
   - 寵物/坐騎收集（含名稱）
   - 角色搜尋（依名字和伺服器，每筆附部隊）
+  - 自由部隊搜尋（依名字和伺服器，每筆附徽章與成員數）
 
 ## 部署步驟
 
@@ -620,6 +621,30 @@ curl "https://your-worker.workers.dev/search/character?name=Aoi%20Mizuno&world=T
 
 搜尋結果不快取：每次都直接問官網，不寫 KV，回應也沒有 `X-Cache-Status` 標頭；`FetchedAt` 就是這次抓的時間。
 
+### 9. 自由部隊搜尋
+
+```bash
+curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name=Moon&world=_dc_Gaia&page=2&dc=jp'
+```
+
+`GET /search/freecompany` 和角色搜尋接受相同的參數：`name` 必填（去除頭尾空白後 1～40 字）、`world` 選填（伺服器名稱或 `_dc_Gaia` 這類資料中心，預設全部）、`page`（1～20，預設 1）、`dc`（`na` 或 `jp`，預設 `na`）。不接受其他篩選條件。無結果時回傳 200 和空的 `Results`。不快取。
+
+回應包含 `FetchedAt`、`Pagination`（`Page`、`PageTotal`、`Total`，總筆數可能超過可瀏覽的 1,000 筆）以及 `Results`。每筆範例：
+
+```json
+{
+  "ID": "9230000000000000123",
+  "Name": "Moon & Star",
+  "World": "Tiamat",
+  "DC": "Gaia",
+  "GrandCompany": "双蛇党",
+  "ActiveMemberCount": 23,
+  "Crest": ["https://example.com/base.png", "https://example.com/top.png"]
+}
+```
+
+`ID` 請保留為字串，直接用在 `/freecompany/{id}`。`GrandCompany` 是官網語言的大國防聯軍名稱。`ActiveMemberCount` 缺少時為 `null`，`Crest` 是由底至頂的徽章圖層網址，缺少時為 `[]`。
+
 ## 資料時間（FetchedAt）
 
 每個成功的回應最外層都有 `FetchedAt`（ISO 8601 格式的字串，例如 `"2026-11-08T02:30:00.000Z"`），是 Worker 從官網抓到這份資料的時間。快取命中時是當初抓的時間，不是這次請求的時間，可以拿它判斷資料有多舊。
@@ -630,7 +655,7 @@ curl "https://your-worker.workers.dev/search/character?name=Aoi%20Mizuno&world=T
 
 | 狀態碼 | `error` | 意思 |
 |---|---|---|
-| 400 | `bad_request` | 參數不對：`dc` 不是 `na` 或 `jp`、`page` 不是 1 以上的整數；角色搜尋另外還有名字、伺服器、頁數（1～20）不合規則，或帶了這四個以外的參數 |
+| 400 | `bad_request` | 參數不對：`dc` 不是 `na` 或 `jp`、`page` 不是 1 以上的整數；兩種搜尋另外還有名字、伺服器、頁數（1～20）不合規則，或帶了這四個以外的參數 |
 | 403 | `private` | 官網拒絕顯示這一頁，因為玩家沒有公開（例如成就） |
 | 404 | `not_found` | 官網沒有這個角色或自由部隊 |
 | 500 | `internal` | Worker 自己的程式錯誤 |
@@ -646,12 +671,12 @@ curl "https://your-worker.workers.dev/search/character?name=Aoi%20Mizuno&world=T
   - 部隊成員頁一個成員都讀不到（部隊至少有會長）
   - 寵物或坐騎的頁面寫了總數卻讀不到任何一列，或讀不到任何一列而且不是官網的手機版頁面（空白頁、別人的頁面，或官網不理會手機版 User-Agent 而回的電腦版頁面；就算一隻都沒有，手機版頁面也有它的版面）
   - 搜尋頁讀不到任何一列、頁面沒有寫「沒有符合」、總數也不是 0
-- 角色搜尋不會有 404 和 403：官網的搜尋頁沒有符合時也是 200，所以搜尋遇到官網回 404 或 403，一律是 502
+- 兩種搜尋不會有 404 和 403：官網的搜尋頁沒有符合時也是 200，所以搜尋遇到官網回 404 或 403，一律是 502
 - 例外：請求來源不是 ff14.tw 時回純文字 `Forbidden`（403），路徑不存在時回純文字 `Not Found`（404），這兩種不是 JSON
 
 ## 回應標頭
 
-- `X-Cache-Status`: `HIT` (快取命中) 或 `MISS` (快取未命中)；角色搜尋沒有快取，也就沒有這個標頭
+- `X-Cache-Status`: `HIT` (快取命中) 或 `MISS` (快取未命中)；兩種搜尋沒有快取，也就沒有這個標頭
 - `Access-Control-Allow-Origin`: 允許來自 ff14.tw 網域
 
 ## 快取
@@ -669,7 +694,7 @@ v2:<端點>:<dc>:<ID>:page<頁碼>    # 有分頁的端點（成就、部隊成�
 - 每個項目寫入時都設了和它的保留時間一樣長的過期時間（KV 最短接受 60 秒），過期後 KV 會自己刪掉
 - 開頭的 `v2` 是快取版本。解析器回傳的內容改變時就加一號，舊版本的項目不會再被讀到，過期後也就從 KV 消失；v2 以前的 Worker 寫的項目沒有設過期時間，會一直留在 KV 裡
 - 寫入 KV 失敗（例如免費方案一天 1,000 次的寫入用完）時照樣回 200，只是這次的結果沒有存起來，下一次請求會再問官網
-- 角色搜尋不經過 KV
+- 兩種搜尋都不經過 KV
 
 ## 環境變數
 
@@ -694,7 +719,7 @@ npm test
 npx tsc --noEmit   # 型別檢查
 ```
 
-要用 `test.html` 手動測試 8 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
+要用 `test.html` 手動測試 9 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
 
 ```bash
 npm run test:ui
@@ -703,7 +728,7 @@ npm run test:ui
 這會用 `scripts/test-ui.mjs` 啟動本機 Wrangler，僅替來自該頁面的查詢模擬 `https://ff14.tw` 來源。查詢使用本機 KV，未命中時會連線到真實官網。`npm run dev` 和正式部署仍使用 `src/index.ts`，不提供測試頁。
 
 測試頁面功能：
-- 分頁式介面（角色、自由部隊、收藏品、角色搜尋）
+- 分頁式介面（角色、自由部隊、收藏品、角色 / 自由部隊搜尋）
 - 快速測試按鈕
 - 結果複製功能
 - 快取狀態顯示
@@ -716,7 +741,9 @@ npm run test:ui
 LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 ```
 
-腳本會以 `https://ff14.tw` 為 Origin，依序查詢 8 個端點的 NA、JP 版本，檢查 CORS、快取標頭、FetchedAt、必要資料及成就和收藏品的日文名稱。這會產生 16 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
+要一併驗證自由部隊搜尋，在 `npm run dev` 啟動後執行 `LOGSTONE_URL=http://127.0.0.1:8787 node scripts/smoke.mjs --freecompany-search`（9 個端點，共 18 次請求）。部署前每日排程不含新端點。
+
+腳本預設以 `https://ff14.tw` 為 Origin，依序查詢 8 個端點的 NA、JP 版本，檢查 CORS、快取標頭、FetchedAt、必要資料及成就和收藏品的日文名稱。這會產生 16 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
 
 在 GitHub Settings → Secrets and variables → Actions → Variables 設定 `LOGSTONE_URL` 後，`smoke.yml` 才會執行（每日 UTC 04:23 或手動觸發）。失敗時會開一張附有執行日誌連結的 GitHub Issue；同名的機器人 Issue 尚未關閉時不重複開單，確認恢復後請手動關閉。郵件通知依 GitHub 個人設定。可用 `CHARACTER_ID` 和 `FC_ID` 覆寫 `test.html` 的範例 ID。請選擇成就、寵物、坐騎皆公開且非空的角色；若回傳 403、404 或空資料，先確認樣本是否仍符合條件。
 
@@ -724,8 +751,8 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 
 - `dc` 只能選英文版（`na`）或日文版（`jp`）官網；兩個官網查得到的角色一樣，不分資料中心
 - CORS 限制：只允許來自 ff14.tw 網域的請求
-- 部分功能尚未實作（自由部隊搜尋、CWLS、Linkshell、PvP小隊）
-- 角色搜尋最多只能看到官網顯示的 1000 筆（20 頁）
+- 部分功能尚未實作（CWLS、Linkshell、PvP小隊）
+- 兩種搜尋最多只能看到官網顯示的 1000 筆（20 頁）
 
 ## 專案架構
 
@@ -740,7 +767,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 │   │   ├── freecompany-members-parser.ts # 部隊成員解析
 │   │   ├── minion-parser.ts        # 寵物收集解析
 │   │   ├── mount-parser.ts          # 坐騎收集解析
-│   │   └── search-parser.ts         # 角色搜尋結果解析
+│   │   └── search-parser.ts         # 角色及自由部隊搜尋結果解析
 │   └── lib/
 │       ├── http.ts           # 錯誤類別與狀態碼、快取鍵、FetchedAt、dc 與 page 參數
 │       ├── job-icons.ts      # 職業圖示檔名對應職業鍵（ActiveClassJob.Key）
@@ -754,7 +781,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 ## 未來規劃
 
 - [x] 角色搜尋功能
-- [ ] 自由部隊搜尋功能
+- [x] 自由部隊搜尋功能
 - [ ] 跨界聯絡貝（CWLS）支援
 - [ ] 聯絡貝（Linkshell）支援
 - [ ] PvP 小隊詳細資訊
@@ -766,6 +793,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 
 以上游的檔案為底，只改必要的地方：
 - `profile/classjob.json` 和 `search/character.json` 取自上游的 commit `245db29`；`search/character.json` 另外加上 `ENTRY.FREE_COMPANY`（部隊的 ID 和名稱）與 `TOTAL`（符合的總數）
+- `search/freecompany.json` 取自同一版上游的部隊欄位，ID 改用字串、徽章按圖層排列，分頁、總數及空結果沿用角色搜尋選擇器
 - `profile/mount.json`、`profile/minion.json` 改成讀官網的手機版頁面
 - `freecompany/freecompany.json` 的 `GRAND_COMPANY` 和 `RANKING` 也讀得懂日文版的頁面，大國防聯軍的名稱也不會帶著後面的空白
 - `profile/gearset.json` 拿掉了：它讀的是以前直接寫在頁面上的裝備提示框，官網現在改成滑過去才另外載入，一個欄位都對不到。裝備的圖示與染色改由 `character-parser.ts` 直接讀每一格

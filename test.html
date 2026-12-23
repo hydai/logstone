@@ -200,14 +200,21 @@
         <button class="tab active" onclick="switchTab('character', this)">角色資料</button>
         <button class="tab" onclick="switchTab('freecompany', this)">自由部隊</button>
         <button class="tab" onclick="switchTab('collection', this)">收藏品</button>
-        <button class="tab" onclick="switchTab('search', this)">角色搜尋</button>
+        <button class="tab" onclick="switchTab('search', this)">角色 / 自由部隊搜尋</button>
     </div>
 
     <div id="search-tab" class="tab-content">
-        <form class="section" onsubmit="event.preventDefault(); searchCharacter(this)">
-            <h2>角色搜尋（不快取）</h2>
+        <form class="section" onsubmit="event.preventDefault(); submitSearch(this)">
+            <h2>搜尋（不快取）</h2>
             <div class="input-group">
-                <label for="search-name">角色名稱：</label>
+                <label for="search-kind">搜尋類別：</label>
+                <select id="search-kind" onchange="document.getElementById('search-result').style.display = 'none'">
+                    <option value="character">角色</option>
+                    <option value="freecompany">自由部隊</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label for="search-name">名稱：</label>
                 <input id="search-name" name="name" type="text" required placeholder="Aoi">
             </div>
             <div class="input-group">
@@ -311,9 +318,10 @@
     </div>
 
     <script>
-        function searchCharacter(form) {
+        function submitSearch(form) {
+            const kind = document.getElementById('search-kind').value;
             const params = new URLSearchParams(new FormData(form));
-            makeRequest(`/search/character?${params}`, 'search-result');
+            makeRequest(`/search/${kind}?${params}`, 'search-result');
         }
 
         function getSelectedDataCenter() {

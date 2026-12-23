@@ -18,6 +18,14 @@ const checks = [
 ];
 
 const english = new Map();
+// Opt in until the new endpoint is deployed to the scheduled check's target.
+if (process.argv.includes('--freecompany-search')) {
+  checks.push(['company-search', '/search/freecompany?name=Moon&world=_dc_Gaia&page=2', d =>
+    named(d.Results) && d.Pagination?.Page === 2 && d.Results.every(row =>
+      typeof row.ID === 'string' && /^\d+$/.test(row.ID) && row.DC === 'Gaia' && row.World
+    )]);
+}
+
 for (const dc of ['na', 'jp']) {
   for (const [label, path, valid] of checks) {
     const url = new URL(path, base);
@@ -27,7 +35,7 @@ for (const dc of ['na', 'jp']) {
       if (!res.ok) throw Error(`HTTP ${res.status}`);
       if (res.headers.get('access-control-allow-origin') !== origin) throw Error('CORS');
       const cache = res.headers.get('x-cache-status');
-      if (label === 'search' ? cache !== null : !['MISS', 'HIT'].includes(cache)) throw Error('cache header');
+      if (path.startsWith('/search/') ? cache !== null : !['MISS', 'HIT'].includes(cache)) throw Error('cache header');
       const data = await res.json();
       if (!Number.isFinite(Date.parse(data.FetchedAt)) || !valid(data)) throw Error('unexpected or empty data');
       const items = data.Minions ?? data.Mounts ?? data.Achievements;
@@ -43,6 +51,6 @@ for (const dc of ['na', 'jp']) {
       console.error(dc, label, err instanceof SyntaxError ? 'invalid JSON' : err.message);
       process.exitCode = 1;
     }
-    await delay(1000);
+    await delay(3000);
   }
 }
