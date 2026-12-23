@@ -20,3 +20,25 @@ jobs:
           LOGSTONE_URL: ${{ vars.LOGSTONE_URL }}
           CHARACTER_ID: ${{ vars.CHARACTER_ID }}
           FC_ID: ${{ vars.FC_ID }}
+
+  report-failure:
+    needs: smoke
+    if: failure() && needs.smoke.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency: logstone-smoke-alert
+    permissions:
+      issues: write
+    steps:
+      - name: Open one issue per unresolved incident
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title='[Logstone] Live API smoke check failed'
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          issues=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]") | .title')
+          if ! grep -Fxq "$title" <<< "$issues"; then
+            gh issue create --title "$title" --body "Check the [failed run]($run). Verify sample profile visibility and Lodestone availability before changing parsers. Close this issue after recovery to re-arm alerts."
+          fi
