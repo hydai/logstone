@@ -45,12 +45,11 @@ interface SearchData<T> {
 export type CharacterSearchData = SearchData<CharacterSearchResult>;
 export type FreeCompanySearchData = SearchData<FreeCompanySearchResult>;
 
-// Both searches share the same window, entry wrappers, empty notice and pager.
-abstract class SearchParser<T> {
+// Searches and linkshell rosters share the same entry wrappers and pager.
+export abstract class EntryPageParser<T> {
   protected abstract extractResult(element: Element): T | null;
 
-  parse(html: string): SearchData<T> {
-    const document = parseDocument(html);
+  protected parseEntries(document: Document, allowEmpty: boolean): SearchData<T> {
 
     // The window wraps the content of the Lodestone pages these parsers read. A page without it is an
     // error page, a maintenance notice or a layout these selectors do not know, and "nobody found" would
@@ -67,6 +66,7 @@ abstract class SearchParser<T> {
     // neither of these is a layout it does not know: an empty list would tell every player that
     // nobody has that name.
     if (results.length === 0) {
+      if (!allowEmpty) throw new ParseError('No readable linkshell members');
       const notice = this.querySelector(document, searchSelectors.NO_RESULTS_FOUND.selector) !== null;
       const total = this.toNumber(this.extractField(document, searchSelectors.TOTAL)?.Total);
       if (!notice && total !== 0) {
@@ -138,7 +138,7 @@ abstract class SearchParser<T> {
   }
 
   // 以下是輔助方法，與其他 Parser 類似
-  private querySelector(node: Document | Element, selector: string): Element | null {
+  protected querySelector(node: Document | Element, selector: string): Element | null {
     return this.findElement(node, selector);
   }
 
@@ -298,10 +298,8 @@ abstract class SearchParser<T> {
       return null;
     }
   }
-}
 
-export class CharacterSearchParser extends SearchParser<CharacterSearchResult> {
-  protected extractResult(element: Element): CharacterSearchResult | null {
+  protected extractCharacter(element: Element): CharacterSearchResult | null {
     const entry = searchSelectors.ENTRY;
     const id = Number(this.extractField(element, entry.ID)?.ID);
     const name = this.extractField(element, entry.NAME);
@@ -319,6 +317,18 @@ export class CharacterSearchParser extends SearchParser<CharacterSearchResult> {
         ? { ID: companyId, Name: this.extractField(element, entry.FREE_COMPANY.NAME) || '' }
         : null
     };
+  }
+}
+
+export abstract class SearchParser<T> extends EntryPageParser<T> {
+  parse(html: string): SearchData<T> {
+    return this.parseEntries(parseDocument(html), true);
+  }
+}
+
+export class CharacterSearchParser extends SearchParser<CharacterSearchResult> {
+  protected extractResult(element: Element) {
+    return this.extractCharacter(element);
   }
 }
 

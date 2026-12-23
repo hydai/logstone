@@ -35,7 +35,24 @@ if (process.argv.includes('--equipment')) {
 const english = new Map();
 
 for (const dc of ['na', 'jp']) {
-  for (const [label, path, valid] of checks) {
+  const pending = [...checks];
+  if (process.argv.includes('--shells')) {
+    for (const [kind, filter, matches] of [
+      ['cwls', 'region=jp', row => row.Region === 'Japan'],
+      ['linkshell', 'world=_dc_Gaia', row => row.DC === 'Gaia'],
+    ]) {
+      pending.push([`${kind}-search`, `/search/${kind}?name=Moon&${filter}`, data => {
+        if (!named(data.Results) || !data.Results.every(matches)) return false;
+        const { ID, Name } = data.Results[0];
+        if (typeof ID !== 'string' || !/^[a-f0-9]+$/i.test(ID)) return false;
+        // Discover an active shell rather than pinning a live community ID in the repo.
+        pending.push([kind, `/${kind}/${ID}`, d => d.Linkshell?.ID === ID && d.Linkshell.Name === Name &&
+          matches(d.Linkshell) && named(d.Members) && d.Pagination?.Page === 1]);
+        return true;
+      }]);
+    }
+  }
+  for (const [label, path, valid] of pending) {
     const url = new URL(path, base);
     url.searchParams.set('dc', dc);
     try {

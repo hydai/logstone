@@ -7,6 +7,7 @@ import { FreeCompanyParser } from './parsers/freecompany-parser';
 import { FreeCompanyMembersParser } from './parsers/freecompany-members-parser';
 import { MinionParser } from './parsers/minion-parser';
 import { MountParser } from './parsers/mount-parser';
+import { LinkshellParser, LinkshellSearchParser, shellPaths, validShellId, type ShellKind } from './parsers/linkshell-parser';
 import { CharacterSearchParser, FreeCompanySearchParser } from './parsers/search-parser';
 import {
   BadRequestError,
@@ -52,6 +53,9 @@ export default {
     }
 
     // 處理不同的路徑
+    const shell = url.pathname.match(/^\/(cwls|linkshell)\/([^/]+)$/);
+    if (shell) return handleShellRequest(request, env, shell[1] === 'cwls' ? 'cwls' : 'linkshell', shell[2]);
+
     const characterMatch = url.pathname.match(/^\/character\/(\d+)$/);
     const equipmentMatch = url.pathname.match(/^\/character\/(\d+)\/equipment(?:\/([^/]+))?$/);
     const classJobMatch = url.pathname.match(/^\/character\/(\d+)\/classjob$/);
@@ -77,6 +81,10 @@ export default {
       return handleMinionsRequest(minionsMatch[1], request, env);
     } else if (mountsMatch) {
       return handleMountsRequest(mountsMatch[1], request, env);
+    } else if (url.pathname === '/search/cwls') {
+      return handleSearchRequest(request, 'cwls');
+    } else if (url.pathname === '/search/linkshell') {
+      return handleSearchRequest(request, 'linkshell');
     } else if (url.pathname === '/search/character') {
       return handleSearchRequest(request, 'character');
     } else if (url.pathname === '/search/freecompany') {
@@ -489,36 +497,52 @@ async function fetchMountsData(characterId: string, dc: 'na' | 'jp'): Promise<an
   };
 }
 
+async function handleShellRequest(request: Request, env: Env, kind: ShellKind, id: string): Promise<Response> {
+  try {
+    if (!validShellId(kind, id)) throw new BadRequestError('Invalid linkshell ID');
+    const url = new URL(request.url);
+    const dc = parseDc(url);
+    const page = parsePage(url);
+    return await respondWithCache(request, env, cacheKey(kind, dc, id, `page${page}`), TTL_DEFAULT, async () => {
+      const html = await fetchUpstreamText(`https://${dc}.finalfantasyxiv.com/lodestone/${shellPaths[kind]}/${id}/?page=${page}`);
+      return new LinkshellParser().parse(html, kind, id, page);
+    });
+  } catch (error) {
+    return errorResponse(error, request);
+  }
+}
+
 // Lodestone lists at most 1000 matches, 50 to a page.
 const SEARCH_MAX_PAGE = 20;
 const SEARCH_MAX_NAME_LENGTH = 40;
 // The only parameters a search takes. Any other one is a 400: a filter under another name (Lodestone's
 // own `worldname` instead of `world`, or a typo) would otherwise search every world without a word.
 const SEARCH_PARAMETERS = new Set(['name', 'world', 'page', 'dc']);
+const CWLS_PARAMETERS = new Set(['name', 'region', 'page', 'dc']);
+const REGIONS = new Map([['', ''], ['jp', '_region_1'], ['na', '_region_2'], ['eu', '_region_3'], ['oc', '_region_4']]);
 
 // A search is kept nowhere. Not in KV: its free plan allows 1,000 writes a day, and searches are more
 // frequent than looking up a character. Not in the Cache API either, which would do but is not needed.
 // FetchedAt is the time of this fetch.
-type SearchKind = 'character' | 'freecompany';
+type SearchKind = 'character' | 'freecompany' | ShellKind;
 
 async function handleSearchRequest(request: Request, kind: SearchKind): Promise<Response> {
   try {
     const url = new URL(request.url);
     const dc = parseDc(url);
-    const { name, world, page } = parseSearchQuery(url);
-    const data = await fetchSearchData(kind, name, world, page, dc);
+    const { name, location, page } = parseSearchQuery(url, kind);
+    const data = await fetchSearchData(kind, name, location, page, dc);
     return createResponse(JSON.stringify(withFetchedAt(data, Date.now())), request);
   } catch (error) {
     return errorResponse(error, request);
   }
 }
 
-// The `name`, `world` and `page` of a search, or a BadRequestError, also for a parameter a search does not
-// take. `dc` is read apart, like everywhere else.
-function parseSearchQuery(url: URL): { name: string; world: string; page: number } {
+function parseSearchQuery(url: URL, kind: SearchKind) {
+  const allowed = kind === 'cwls' ? CWLS_PARAMETERS : SEARCH_PARAMETERS;
   for (const key of url.searchParams.keys()) {
-    if (!SEARCH_PARAMETERS.has(key)) {
-      throw new BadRequestError('Unknown parameter. A search takes name, world, page and dc');
+    if (!allowed.has(key)) {
+      throw new BadRequestError('Unknown search parameter');
     }
   }
 
@@ -540,20 +564,24 @@ function parseSearchQuery(url: URL): { name: string; world: string; page: number
     throw new BadRequestError(`Invalid page. Use a whole number from 1 to ${SEARCH_MAX_PAGE}`);
   }
 
-  return { name, world, page };
+  const location = kind === 'cwls' ? REGIONS.get(url.searchParams.get('region') ?? '') : world;
+  if (location === undefined) throw new BadRequestError('Invalid CWLS region');
+  return { name, location, page };
 }
 
 async function fetchSearchData(
   kind: SearchKind,
   name: string,
-  world: string,
+  location: string,
   page: number,
   dc: 'na' | 'jp'
 ) {
   // URLSearchParams escapes the name, whatever it holds, so Lodestone reads the name as it was typed.
-  const url = new URL(`https://${dc}.finalfantasyxiv.com/lodestone/${kind}/`);
+  const path = kind === 'cwls' ? shellPaths.cwls : kind;
+  const url = new URL(`https://${dc}.finalfantasyxiv.com/lodestone/${path}/`);
   url.searchParams.set('q', name);
-  url.searchParams.set('worldname', world);
+  // Omitting dcname selects the language site's home region; an explicit empty value selects all.
+  url.searchParams.set(kind === 'cwls' ? 'dcname' : 'worldname', location);
   url.searchParams.set('page', String(page));
 
   let html: string;
@@ -571,6 +599,7 @@ async function fetchSearchData(
   }
 
   // 解析 HTML 並提取搜尋結果
+  if (kind === 'cwls' || kind === 'linkshell') return new LinkshellSearchParser(kind).parse(html);
   const parser = kind === 'freecompany' ? new FreeCompanySearchParser() : new CharacterSearchParser();
   return parser.parse(html);
 }
