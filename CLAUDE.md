@@ -110,7 +110,7 @@ npx tsc --noEmit
 
 `npm test` runs the vitest suite in `test/`. It never contacts Lodestone or the live Worker: the tests stub `fetch`, and the pages the parsers read are small hand-written copies of the real markup in `test/fixtures/`, with made-up names, IDs and avatars (never put a real player in a fixture). `test/helpers/env.ts` has the stand-ins for KV, requests and `fetch`.
 
-Use the included `test.html` file for manual API testing against a running Worker (it has no tab for character search):
+Run `npm run test:ui` and open the printed 127.0.0.1 URL to test all endpoints (including character search) with `test.html`. The local-only entry `scripts/test-ui.mjs` uses local KV and contacts the real Lodestone:
 - Tabbed interface for different data types
 - Quick test buttons with sample IDs
 - Copy functionality for results

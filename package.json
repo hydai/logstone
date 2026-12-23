@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
+    "test:ui": "wrangler dev scripts/test-ui.mjs --local --ip 127.0.0.1",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail",
     "types": "wrangler types",

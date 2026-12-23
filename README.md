@@ -692,15 +692,16 @@ npm test
 npx tsc --noEmit   # 型別檢查
 ```
 
-另外有測試頁面 `test.html`，可對跑起來的 Worker 測試各個 API 端點（角色搜尋不在裡面，請直接用 `curl`）：
+要用 `test.html` 手動測試 8 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
 
 ```bash
-npm run dev
-open test.html
+npm run test:ui
 ```
 
+這會用 `scripts/test-ui.mjs` 啟動本機 Wrangler，僅替來自該頁面的查詢模擬 `https://ff14.tw` 來源。查詢使用本機 KV，未命中時會連線到真實官網。`npm run dev` 和正式部署仍使用 `src/index.ts`，不提供測試頁。
+
 測試頁面功能：
-- 分頁式介面（角色、自由部隊、收藏品）
+- 分頁式介面（角色、自由部隊、收藏品、角色搜尋）
 - 快速測試按鈕
 - 結果複製功能
 - 快取狀態顯示

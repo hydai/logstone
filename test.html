@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lodestone Worker API 測試頁面</title>
+    <title>Logstone API 測試頁面</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -186,20 +186,41 @@
     </style>
 </head>
 <body>
-    <h1>Lodestone Worker API 測試頁面</h1>
+    <h1>Logstone API 測試頁面</h1>
     
     <div class="dc-selector">
-        <label for="datacenter">資料中心：</label>
+        <label for="datacenter">官網語言：</label>
         <select id="datacenter" onchange="onDataCenterChange()">
-            <option value="na" selected>北美 (NA)</option>
-            <option value="jp">日本 (JP)</option>
+            <option value="na" selected>英文 (NA)</option>
+            <option value="jp">日文 (JP)</option>
         </select>
     </div>
     
     <div class="tabs">
-        <button class="tab active" onclick="switchTab('character')">角色資料</button>
-        <button class="tab" onclick="switchTab('freecompany')">自由部隊</button>
-        <button class="tab" onclick="switchTab('collection')">收藏品</button>
+        <button class="tab active" onclick="switchTab('character', this)">角色資料</button>
+        <button class="tab" onclick="switchTab('freecompany', this)">自由部隊</button>
+        <button class="tab" onclick="switchTab('collection', this)">收藏品</button>
+        <button class="tab" onclick="switchTab('search', this)">角色搜尋</button>
+    </div>
+
+    <div id="search-tab" class="tab-content">
+        <form class="section" onsubmit="event.preventDefault(); searchCharacter(this)">
+            <h2>角色搜尋（不快取）</h2>
+            <div class="input-group">
+                <label for="search-name">角色名稱：</label>
+                <input id="search-name" name="name" type="text" required placeholder="Aoi">
+            </div>
+            <div class="input-group">
+                <label for="search-world">伺服器或資料中心：</label>
+                <input id="search-world" name="world" type="text" placeholder="Tiamat 或 _dc_Gaia（選填）">
+            </div>
+            <div class="input-group">
+                <label for="search-page">頁碼：</label>
+                <input id="search-page" name="page" type="number" required min="1" max="20" value="1">
+            </div>
+            <button type="submit">搜尋</button>
+        </form>
+        <div id="search-result" class="result" style="display:none;"></div>
     </div>
 
     <!-- 角色資料標籤 -->
@@ -290,7 +311,10 @@
     </div>
 
     <script>
-        const API_BASE = 'http://localhost:8787';
+        function searchCharacter(form) {
+            const params = new URLSearchParams(new FormData(form));
+            makeRequest(`/search/character?${params}`, 'search-result');
+        }
 
         function getSelectedDataCenter() {
             return document.getElementById('datacenter').value;
@@ -303,7 +327,7 @@
             });
         }
 
-        function switchTab(tabName) {
+        function switchTab(tabName, button) {
             // 隱藏所有標籤內容
             document.querySelectorAll('.tab-content').forEach(content => {
                 content.classList.remove('active');
@@ -318,7 +342,7 @@
             document.getElementById(`${tabName}-tab`).classList.add('active');
             
             // 設置選中的標籤為 active
-            event.target.classList.add('active');
+            button.classList.add('active');
         }
 
         async function makeRequest(endpoint, resultElementId) {
@@ -327,13 +351,13 @@
             resultElement.className = 'result loading';
             resultElement.innerHTML = '<pre>載入中...</pre>';
 
-            // 加入資料中心參數
+            // 加入官網語言參數
             const dc = getSelectedDataCenter();
             const separator = endpoint.includes('?') ? '&' : '?';
             const finalEndpoint = `${endpoint}${separator}dc=${dc}`;
 
             try {
-                const response = await fetch(`${API_BASE}${finalEndpoint}`);
+                const response = await fetch(finalEndpoint);
                 const data = await response.json();
                 
                 // 取得快取狀態
@@ -344,34 +368,23 @@
                 const jsonString = JSON.stringify(data, null, 2);
                 const resultId = 'result-' + Date.now();
 
-                if (response.ok) {
-                    resultElement.className = 'result success';
-                    resultElement.innerHTML = `
-                        <button class="copy-button" onclick="copyToClipboard('${resultId}', this)">複製</button>
-                        <div>
-                            <strong>成功</strong>${cacheStatusHtml}
-                            <br><small>端點: ${finalEndpoint}</small>
-                        </div>
-                        <pre id="${resultId}">${jsonString}</pre>
-                    `;
-                } else {
-                    resultElement.className = 'result error';
-                    resultElement.innerHTML = `
-                        <button class="copy-button" onclick="copyToClipboard('${resultId}', this)">複製</button>
-                        <div>
-                            <strong>錯誤 ${response.status}</strong>
-                            <br><small>端點: ${finalEndpoint}</small>
-                        </div>
-                        <pre id="${resultId}">${jsonString}</pre>
-                    `;
-                }
+                resultElement.className = response.ok ? 'result success' : 'result error';
+                resultElement.innerHTML = `
+                    <button class="copy-button" onclick="copyToClipboard('${resultId}', this)">複製</button>
+                    <div><strong>${response.ok ? '成功' : `錯誤 ${response.status}`}</strong>${cacheStatusHtml}
+                        <br><small></small></div>
+                    <pre id="${resultId}"></pre>
+                `;
+                resultElement.querySelector('small').textContent = `端點: ${finalEndpoint}`;
+                resultElement.querySelector('pre').textContent = jsonString;
             } catch (error) {
                 const errorId = 'error-' + Date.now();
                 resultElement.className = 'result error';
                 resultElement.innerHTML = `
                     <button class="copy-button" onclick="copyToClipboard('${errorId}', this)">複製</button>
-                    <pre id="${errorId}">請求失敗: ${error.message}</pre>
+                    <pre id="${errorId}"></pre>
                 `;
+                resultElement.querySelector('pre').textContent = `請求失敗: ${error.message}`;
             }
         }
 
