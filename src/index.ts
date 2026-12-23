@@ -1,4 +1,5 @@
 import { CharacterParser } from './parsers/character-parser';
+import { equipmentSlot, parseEquipment } from './parsers/equipment-parser';
 import { ClassJobParser } from './parsers/classjob-parser';
 import { AchievementsParser } from './parsers/achievements-parser';
 import { FreeCompanyParser } from './parsers/freecompany-parser';
@@ -51,6 +52,7 @@ export default {
 
     // 處理不同的路徑
     const characterMatch = url.pathname.match(/^\/character\/(\d+)$/);
+    const equipmentMatch = url.pathname.match(/^\/character\/(\d+)\/equipment\/([^/]+)$/);
     const classJobMatch = url.pathname.match(/^\/character\/(\d+)\/classjob$/);
     const achievementsMatch = url.pathname.match(/^\/character\/(\d+)\/achievements$/);
     const freecompanyMatch = url.pathname.match(/^\/freecompany\/(\d+)$/);
@@ -60,6 +62,8 @@ export default {
 
     if (characterMatch) {
       return handleCharacterRequest(characterMatch[1], request, env);
+    } else if (equipmentMatch) {
+      return handleEquipmentRequest(equipmentMatch[1], equipmentMatch[2], request, env);
     } else if (classJobMatch) {
       return handleClassJobRequest(classJobMatch[1], request, env);
     } else if (achievementsMatch) {
@@ -88,6 +92,20 @@ async function handleCharacterRequest(characterId: string, request: Request, env
     return await respondWithCache(request, env, cacheKey('character', dc, characterId), TTL_DEFAULT, () =>
       fetchCharacterData(characterId, dc)
     );
+  } catch (error) {
+    return errorResponse(error, request);
+  }
+}
+
+async function handleEquipmentRequest(characterId: string, name: string, request: Request, env: Env): Promise<Response> {
+  try {
+    const dc = parseDc(new URL(request.url));
+    const [slot, box] = equipmentSlot(name);
+    return await respondWithCache(request, env, cacheKey('equipment', dc, characterId, slot), TTL_DEFAULT, async () => {
+      const url = `https://${dc}.finalfantasyxiv.com/lodestone/character/${characterId}/equipment/tooltip/${box}`;
+      const html = await fetchUpstreamText(url);
+      return { CharacterID: Number(characterId), Equipment: parseEquipment(html, slot) };
+    });
   } catch (error) {
     return errorResponse(error, request);
   }

@@ -16,7 +16,7 @@ interface SelectorDefinition {
 // (div.icon-c--<id>.ic_reflection_box). The page numbers the boxes from 0 and has no 5 (the belt is gone
 // from the game), and calls the glasses "glasses". Any other box, like the icons next to the headings
 // (i.icon-c--title), is not a slot.
-const GEAR_SLOTS = [
+export const GEAR_SLOTS = [
   ['MainHand', '0'],
   ['OffHand', '1'],
   ['Head', '2'],

@@ -645,6 +645,27 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 
 `ID` 請保留為字串，直接用在 `/freecompany/{id}`。`GrandCompany` 是官網語言的大國防聯軍名稱。`ActiveMemberCount` 缺少時為 `null`，`Crest` 是由底至頂的徽章圖層網址，缺少時為 `[]`。
 
+### 10. 單件裝備
+
+`GET /character/{id}/equipment/{slot}?dc=na` 只查一個官網提示框，不會讓原有角色 API 增加請求。`slot` 區分大小寫，接受 `MainHand`、`OffHand`、`Head`、`Body`、`Hands`、`Legs`、`Feet`、`Earrings`、`Necklace`、`Bracelets`、`Ring1`、`Ring2`、`SoulCrystal`。面部配飾 `Facewear` 沒有已確認的裝備提示框，不支援。未知格位回 400，官網找不到角色或該格裝備回 404。
+
+```json
+{
+  "CharacterID": 12345678,
+  "Equipment": {
+    "Slot": "Body",
+    "Name": "Sun & Moon Vest",
+    "Icon": "https://example.com/actual.png",
+    "ItemLevel": 780,
+    "EquipLevel": 100,
+    "Glamour": { "Name": "Star Coat" }
+  },
+  "FetchedAt": "2026-12-23T12:00:00.000Z"
+}
+```
+
+`Icon` 是實際裝備圖示，未必與角色頁相同。`ItemLevel` 是單件物品等級，並非平均裝等。沒有需求等級或幻化時，`EquipLevel` 或 `Glamour` 為 `null`。依角色、官網語言和格位快取 24 小時，失敗不快取。
+
 ## 資料時間（FetchedAt）
 
 每個成功的回應最外層都有 `FetchedAt`（ISO 8601 格式的字串，例如 `"2026-11-08T02:30:00.000Z"`），是 Worker 從官網抓到這份資料的時間。快取命中時是當初抓的時間，不是這次請求的時間，可以拿它判斷資料有多舊。
@@ -785,7 +806,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 - [ ] 跨界聯絡貝（CWLS）支援
 - [ ] 聯絡貝（Linkshell）支援
 - [ ] PvP 小隊詳細資訊
-- [ ] 裝備名稱與物品等級
+- [x] 裝備名稱與單件物品等級
 
 ## CSS Selectors 來源
 
