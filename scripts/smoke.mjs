@@ -1,0 +1,48 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+if (!process.env.LOGSTONE_URL) throw Error('Set LOGSTONE_URL to the Worker base URL');
+const base = new URL(process.env.LOGSTONE_URL);
+const origin = 'https://ff14.tw';
+const character = `/character/${process.env.CHARACTER_ID || '46441202'}`;
+const company = `/freecompany/${process.env.FC_ID || '9232379236109629819'}`;
+const named = rows => Array.isArray(rows) && rows.length > 0 && rows.every(row => row.Name?.trim());
+const checks = [
+  ['profile', character, d => d.Character?.Name && Array.isArray(d.Character.Gear)],
+  ['jobs', `${character}/classjob`, d => d.ClassJobs?.CombatJobs?.Tank?.Paladin?.Level],
+  ['achievements', `${character}/achievements`, d => named(d.Achievements)],
+  ['minions', `${character}/minions`, d => named(d.Minions)],
+  ['mounts', `${character}/mounts`, d => named(d.Mounts)],
+  ['company', company, d => d.FreeCompany?.Name],
+  ['members', `${company}/members`, d => named(d.Members)],
+  ['search', '/search/character?name=Aoi', d => named(d.Results) && d.Pagination?.Total > 0],
+];
+
+const english = new Map();
+for (const dc of ['na', 'jp']) {
+  for (const [label, path, valid] of checks) {
+    const url = new URL(path, base);
+    url.searchParams.set('dc', dc);
+    try {
+      const res = await fetch(url, { headers: { Origin: origin }, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw Error(`HTTP ${res.status}`);
+      if (res.headers.get('access-control-allow-origin') !== origin) throw Error('CORS');
+      const cache = res.headers.get('x-cache-status');
+      if (label === 'search' ? cache !== null : !['MISS', 'HIT'].includes(cache)) throw Error('cache header');
+      const data = await res.json();
+      if (!Number.isFinite(Date.parse(data.FetchedAt)) || !valid(data)) throw Error('unexpected or empty data');
+      const items = data.Minions ?? data.Mounts ?? data.Achievements;
+      if (items) {
+        const names = items.map(item => item.Name).join('\n');
+        if (dc === 'na') english.set(label, names);
+        else if (english.get(label) === names || !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(names)) {
+          throw Error('expected Japanese names');
+        }
+      }
+      console.log(dc, label, 'OK', cache ?? 'uncached');
+    } catch (err) {
+      console.error(dc, label, err instanceof SyntaxError ? 'invalid JSON' : err.message);
+      process.exitCode = 1;
+    }
+    await delay(1000);
+  }
+}
