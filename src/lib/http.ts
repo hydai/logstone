@@ -101,9 +101,9 @@ function requestFailed(url: string, cause: unknown): UpstreamError {
  * under the old version are then never read again, and leave KV when they expire.
  * (Entries saved before v2 were given no expiry, so those stay until they are deleted.)
  */
-export const CACHE_VERSION = 'v2';
+export const CACHE_VERSION = 'v3';
 
-/** `cacheKey('achievements', 'jp', '1', 'page2')` is `'v2:achievements:jp:1:page2'`. */
+/** `cacheKey('achievements', 'jp', '1', 'page2')` is `'v3:achievements:jp:1:page2'`. */
 export function cacheKey(...parts: Array<string | number>): string {
   return [CACHE_VERSION, ...parts].join(':');
 }

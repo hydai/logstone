@@ -17,6 +17,15 @@ const companyPageWith = (...swaps: Array<[from: string, to: string]>) =>
 describe('FreeCompanyParser on the Japanese free company page', () => {
   const company = new FreeCompanyParser().parse(fixture('freecompany-jp.html'));
 
+  test.each([['レベリング', 'カジュアル'], ['カジュアル', 'レベリング']])(
+    'disabling %s leaves %s active', (disabled, enabled) => {
+      const page = fixture('freecompany-jp.html').split('\n').map(line => line.includes(`<p>${disabled}</p>`)
+        ? line.replace('<li>', '<li class="freecompany__focus_icon--off">') : line).join('\n');
+      const { Focus } = new FreeCompanyParser().parse(page);
+      expect(Focus).toContain(enabled);
+      expect(Focus).not.toContain(disabled);
+    });
+
   test('reads the company the fixture describes', () => {
     expect(company).toMatchObject({
       ID: '9230000000000000002',

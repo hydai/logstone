@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import worker from '../src/index';
-import { MOBILE_USER_AGENT } from '../src/lib/http';
+import { CACHE_VERSION, MOBILE_USER_AGENT } from '../src/lib/http';
 import { CharacterParser } from '../src/parsers/character-parser';
 import { createEnv, stubFetch, workerRequest } from './helpers/env';
 
@@ -290,7 +290,7 @@ describe('the page parameter', () => {
 describe('FetchedAt and the cache on /character/:id', () => {
   const firstFetch = Date.UTC(2026, 10, 8, 2, 30);
 
-  test('a miss reads the page, stamps FetchedAt with the time of the fetch and saves it under the v2 key', async () => {
+  test('a miss reads the page, stamps FetchedAt with the time of the fetch and saves it under the current versioned key', async () => {
     vi.setSystemTime(firstFetch);
     const { env, kv } = createEnv();
     const calls = stubFetch(() => htmlPage(profileNa));
@@ -305,8 +305,8 @@ describe('FetchedAt and the cache on /character/:id', () => {
     expect(calls.map((call) => call.url)).toEqual([
       'https://na.finalfantasyxiv.com/lodestone/character/1',
     ]);
-    expect([...kv.keys()]).toEqual(['v2:character:na:1']);
-    expect(JSON.parse(kv.get('v2:character:na:1')!).timestamp).toBe(firstFetch);
+    expect([...kv.keys()]).toEqual([`${CACHE_VERSION}:character:na:1`]);
+    expect(JSON.parse(kv.get(`${CACHE_VERSION}:character:na:1`)!).timestamp).toBe(firstFetch);
   });
 
   test('a hit does not call Lodestone and keeps the time of the first fetch', async () => {
@@ -381,7 +381,7 @@ describe('FetchedAt and the cache on /character/:id', () => {
     expect(kv.size).toBe(0);
     expect(console.error).toHaveBeenCalledTimes(1);
     expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining('v2:character:na:1'),
+      expect.stringContaining(`${CACHE_VERSION}:character:na:1`),
       expect.objectContaining({ message: 'KV put() limit exceeded for the day.' }),
     );
   });
@@ -390,17 +390,17 @@ describe('FetchedAt and the cache on /character/:id', () => {
 // What each endpoint keeps in KV: the key, and how long (in hours) an entry is served.
 // Collections change slowly, so they are kept twice as long as the rest.
 const CACHED = [
-  { path: '/character/1', key: 'v2:character:na:1', ttlHours: 24 },
-  { path: '/character/1?dc=jp', key: 'v2:character:jp:1', ttlHours: 24 },
-  { path: '/character/1/classjob', key: 'v2:classjob:na:1', ttlHours: 24 },
-  { path: '/character/1/classjob?dc=jp', key: 'v2:classjob:jp:1', ttlHours: 24 },
-  { path: '/character/1/achievements', key: 'v2:achievements:na:1:page1', ttlHours: 48 },
-  { path: '/character/1/achievements?dc=jp&page=2', key: 'v2:achievements:jp:1:page2', ttlHours: 48 },
-  { path: '/character/1/minions', key: 'v2:minions:na:1', ttlHours: 48 },
-  { path: '/character/1/mounts?dc=jp', key: 'v2:mounts:jp:1', ttlHours: 48 },
-  { path: '/freecompany/1', key: 'v2:freecompany:na:1', ttlHours: 24 },
-  { path: '/freecompany/1/members', key: 'v2:members:na:1:page1', ttlHours: 24 },
-  { path: '/freecompany/1/members?dc=jp&page=3', key: 'v2:members:jp:1:page3', ttlHours: 24 },
+  { path: '/character/1', key: `${CACHE_VERSION}:character:na:1`, ttlHours: 24 },
+  { path: '/character/1?dc=jp', key: `${CACHE_VERSION}:character:jp:1`, ttlHours: 24 },
+  { path: '/character/1/classjob', key: `${CACHE_VERSION}:classjob:na:1`, ttlHours: 24 },
+  { path: '/character/1/classjob?dc=jp', key: `${CACHE_VERSION}:classjob:jp:1`, ttlHours: 24 },
+  { path: '/character/1/achievements', key: `${CACHE_VERSION}:achievements:na:1:page1`, ttlHours: 48 },
+  { path: '/character/1/achievements?dc=jp&page=2', key: `${CACHE_VERSION}:achievements:jp:1:page2`, ttlHours: 48 },
+  { path: '/character/1/minions', key: `${CACHE_VERSION}:minions:na:1`, ttlHours: 48 },
+  { path: '/character/1/mounts?dc=jp', key: `${CACHE_VERSION}:mounts:jp:1`, ttlHours: 48 },
+  { path: '/freecompany/1', key: `${CACHE_VERSION}:freecompany:na:1`, ttlHours: 24 },
+  { path: '/freecompany/1/members', key: `${CACHE_VERSION}:members:na:1:page1`, ttlHours: 24 },
+  { path: '/freecompany/1/members?dc=jp&page=3', key: `${CACHE_VERSION}:members:jp:1:page3`, ttlHours: 24 },
 ];
 
 describe('cache keys and lifetimes', () => {
@@ -443,12 +443,12 @@ describe('cache keys and lifetimes', () => {
 
   // KV drops an entry once it is no longer served, so nothing is left in it for good.
   test.each([
-    { path: '/character/1', page: profileNa, key: 'v2:character:na:1', expirationTtl: 86400 },
+    { path: '/character/1', page: profileNa, key: `${CACHE_VERSION}:character:na:1`, expirationTtl: 86400 },
     // An empty minion list (inside the mobile layout, as Lodestone draws one), kept twice as long as the rest.
     {
       path: '/character/1/minions',
       page: '<html><body><div class="ldst_main_content"><p class="minion__sort__total">Total: <span>0</span></p></div></body></html>',
-      key: 'v2:minions:na:1',
+      key: `${CACHE_VERSION}:minions:na:1`,
       expirationTtl: 172800,
     },
   ])('$path is saved in $key to expire after $expirationTtl seconds, the time it is served', async ({ path, page, key, expirationTtl }) => {
@@ -471,7 +471,7 @@ describe('cache keys and lifetimes', () => {
 
     await worker.fetch(workerRequest('/character/1'), env);
 
-    expect(put).toHaveBeenCalledWith('v2:character:na:1', expect.any(String), { expirationTtl: 60 });
+    expect(put).toHaveBeenCalledWith(`${CACHE_VERSION}:character:na:1`, expect.any(String), { expirationTtl: 60 });
   });
 });
 
@@ -486,25 +486,25 @@ const DC_PAGES = [
   {
     path: '/character/1/classjob',
     page: 'https://na.finalfantasyxiv.com/lodestone/character/1/class_job',
-    key: 'v2:classjob:na:1',
+    key: `${CACHE_VERSION}:classjob:na:1`,
     body: classjobNa,
   },
   {
     path: '/character/1/classjob?dc=jp',
     page: 'https://jp.finalfantasyxiv.com/lodestone/character/1/class_job',
-    key: 'v2:classjob:jp:1',
+    key: `${CACHE_VERSION}:classjob:jp:1`,
     body: classjobNa,
   },
   {
     path: '/character/1/achievements',
     page: 'https://na.finalfantasyxiv.com/lodestone/character/1/achievement?page=1',
-    key: 'v2:achievements:na:1:page1',
+    key: `${CACHE_VERSION}:achievements:na:1:page1`,
     body: NO_ACHIEVEMENTS,
   },
   {
     path: '/character/1/achievements?dc=jp&page=2',
     page: 'https://jp.finalfantasyxiv.com/lodestone/character/1/achievement?page=2',
-    key: 'v2:achievements:jp:1:page2',
+    key: `${CACHE_VERSION}:achievements:jp:1:page2`,
     body: NO_ACHIEVEMENTS,
   },
 ];
@@ -646,8 +646,8 @@ describe('the mount and minion pages', () => {
   // really is empty says 0, and that is an answer like any other.
   const withoutRows = (html: string) => html.replace(/<li\b[\s\S]*<\/li>/, '');
   const COUNTED = [
-    { path: '/character/1/mounts', key: 'v2:mounts:na:1', list: 'Mounts', page: mountNa },
-    { path: '/character/1/minions', key: 'v2:minions:na:1', list: 'Minions', page: minionNa },
+    { path: '/character/1/mounts', key: `${CACHE_VERSION}:mounts:na:1`, list: 'Mounts', page: mountNa },
+    { path: '/character/1/minions', key: `${CACHE_VERSION}:minions:na:1`, list: 'Minions', page: minionNa },
   ];
 
   for (const { path, key, list, page } of COUNTED) {

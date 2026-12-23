@@ -715,15 +715,16 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 資料存在 KV（綁定名稱 `LOGSTONE`），鍵的格式是：
 
 ```
-v2:<端點>:<dc>:<ID>
-v2:<端點>:<dc>:<ID>:page<頁碼>    # 有分頁的端點（成就、部隊成員）
+v3:<端點>:<dc>:<ID>
+v3:equipment:<dc>:<ID>:<slot>
+v3:<端點>:<dc>:<ID>:page<頁碼>    # 有分頁的端點（成就、部隊成員）
 ```
 
-例如 `v2:character:na:123456`、`v2:achievements:jp:123456:page2`、`v2:members:na:123456789:page1`。端點名稱是 `character`、`classjob`、`achievements`、`minions`、`mounts`、`freecompany`、`members`。
+例如 `v3:character:na:123456`、`v3:achievements:jp:123456:page2`、`v3:members:na:123456789:page1`。端點名稱是 `character`、`classjob`、`achievements`、`minions`、`mounts`、`freecompany`、`members`。
 
 - `character`、`classjob`、`freecompany`、`members` 保留 `CACHE_TTL`（預設 24 小時）；`achievements`、`minions`、`mounts` 變動比較慢，保留兩倍（48 小時）
 - 每個項目寫入時都設了和它的保留時間一樣長的過期時間（KV 最短接受 60 秒），過期後 KV 會自己刪掉
-- 開頭的 `v2` 是快取版本。解析器回傳的內容改變時就加一號，舊版本的項目不會再被讀到，過期後也就從 KV 消失；v2 以前的 Worker 寫的項目沒有設過期時間，會一直留在 KV 裡
+- 開頭的 `v3` 是快取版本。解析器回傳的內容改變時就加一號，舊版本的項目不會再被讀到，過期後也就從 KV 消失；v2 以前的 Worker 寫的項目沒有設過期時間，會一直留在 KV 裡
 - 寫入 KV 失敗（例如免費方案一天 1,000 次的寫入用完）時照樣回 200，只是這次的結果沒有存起來，下一次請求會再問官網
 - 兩種搜尋都不經過 KV
 

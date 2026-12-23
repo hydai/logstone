@@ -115,16 +115,16 @@ describe('fetchUpstreamText', () => {
 
 describe('cacheKey', () => {
   test('puts the cache version in front of every part', () => {
-    expect(CACHE_VERSION).toBe('v2');
-    expect(cacheKey('character', 'na', '1')).toBe('v2:character:na:1');
+    expect(CACHE_VERSION).toBe('v3');
+    expect(cacheKey('character', 'na', '1')).toBe('v3:character:na:1');
   });
 
   test('accepts numbers and a page part', () => {
-    expect(cacheKey('achievements', 'jp', '1', 'page2')).toBe('v2:achievements:jp:1:page2');
+    expect(cacheKey('achievements', 'jp', '1', 'page2')).toBe('v3:achievements:jp:1:page2');
     expect(cacheKey('members', 'na', '9230000000000000001', 'page3')).toBe(
-      'v2:members:na:9230000000000000001:page3',
+      'v3:members:na:9230000000000000001:page3',
     );
-    expect(cacheKey('character', 'na', 12345678)).toBe('v2:character:na:12345678');
+    expect(cacheKey('character', 'na', 12345678)).toBe('v3:character:na:12345678');
   });
 });
 

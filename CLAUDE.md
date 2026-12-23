@@ -71,7 +71,7 @@ npx tsc --noEmit
   - Uses Cloudflare KV namespace "LOGSTONE"
   - Basic data: 24-hour cache
   - Collections/achievements: 48-hour cache
-  - Cache keys are `v2:<endpoint>:<dc>:<id>`, plus `:page<N>` for paged endpoints (e.g., `v2:character:jp:123456`, `v2:achievements:jp:123456:page2`)
+  - Cache keys are `v3:<endpoint>:<dc>:<id>`, plus `:page<N>` for paged endpoints or `:<slot>` for equipment (e.g., `v3:character:jp:123456`, `v3:achievements:jp:123456:page2`)
   - Every entry is written with an `expirationTtl` as long as it is served (at least 60 seconds, the least KV takes), so KV drops it once it is stale; a write KV refuses (e.g. past the free plan's 1,000 writes a day) is logged and the answer is still sent
   - Raise `CACHE_VERSION` in `src/lib/http.ts` whenever what a parser returns changes in shape or content: entries under the old version are never read again and leave KV when they expire (entries written before v2 have no expiry and stay)
   - Failures and character searches are never cached
