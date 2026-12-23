@@ -1,0 +1,22 @@
+name: Live API smoke check
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: vars.LOGSTONE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/smoke.mjs
+        env:
+          LOGSTONE_URL: ${{ vars.LOGSTONE_URL }}
+          CHARACTER_ID: ${{ vars.CHARACTER_ID }}
+          FC_ID: ${{ vars.FC_ID }}

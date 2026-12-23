@@ -1,4 +1,4 @@
-# Nodestone Worker
+# Logstone
 
 Cloudflare Workers 版本的 Nodestone - FFXIV Lodestone 解析服務。提供完整的角色（含依名字搜尋）、自由部隊、成就、寵物、坐騎等遊戲資料查詢 API。
 
@@ -704,6 +704,18 @@ open test.html
 - 快速測試按鈕
 - 結果複製功能
 - 快取狀態顯示
+
+### 線上健康檢查
+
+`.github/workflows/ci.yml` 在 push 和 PR 執行離線測試及型別檢查。線上檢查獨立執行，不包含在 `npm test`：
+
+```bash
+LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
+```
+
+腳本會以 `https://ff14.tw` 為 Origin，依序查詢 8 個端點的 NA、JP 版本，檢查 CORS、快取標頭、FetchedAt、必要資料及成就和收藏品的日文名稱。這會產生 16 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
+
+在 GitHub Settings → Secrets and variables → Actions → Variables 設定 `LOGSTONE_URL` 後，`smoke.yml` 才會執行（每日 UTC 04:23 或手動觸發）。失敗時查看 Actions 日誌；通知依 GitHub 個人設定。可用 `CHARACTER_ID` 和 `FC_ID` 覆寫 `test.html` 的範例 ID。請選擇成就、寵物、坐騎皆公開且非空的角色；若回傳 403、404 或空資料，先確認樣本是否仍符合條件。
 
 ## 限制
 
