@@ -7,6 +7,7 @@ import { FreeCompanyParser } from './parsers/freecompany-parser';
 import { FreeCompanyMembersParser } from './parsers/freecompany-members-parser';
 import { MinionParser } from './parsers/minion-parser';
 import { MountParser } from './parsers/mount-parser';
+import { PvPTeamParser, PvPTeamSearchParser } from './parsers/pvpteam-parser';
 import { LinkshellParser, LinkshellSearchParser, shellPaths, validShellId, type ShellKind } from './parsers/linkshell-parser';
 import { CharacterSearchParser, FreeCompanySearchParser } from './parsers/search-parser';
 import {
@@ -53,6 +54,8 @@ export default {
     }
 
     // 處理不同的路徑
+    const team = url.pathname.match(/^\/pvpteam\/([^/]+)$/);
+    if (team) return handlePvPTeamRequest(request, env, team[1]);
     const shell = url.pathname.match(/^\/(cwls|linkshell)\/([^/]+)$/);
     if (shell) return handleShellRequest(request, env, shell[1] === 'cwls' ? 'cwls' : 'linkshell', shell[2]);
 
@@ -81,6 +84,8 @@ export default {
       return handleMinionsRequest(minionsMatch[1], request, env);
     } else if (mountsMatch) {
       return handleMountsRequest(mountsMatch[1], request, env);
+    } else if (url.pathname === '/search/pvpteam') {
+      return handleSearchRequest(request, 'pvpteam');
     } else if (url.pathname === '/search/cwls') {
       return handleSearchRequest(request, 'cwls');
     } else if (url.pathname === '/search/linkshell') {
@@ -497,6 +502,24 @@ async function fetchMountsData(characterId: string, dc: 'na' | 'jp'): Promise<an
   };
 }
 
+async function handlePvPTeamRequest(request: Request, env: Env, id: string): Promise<Response> {
+  try {
+    if (!/^[a-f0-9]{40}$/i.test(id)) throw new BadRequestError('Invalid PvP team ID');
+    const url = new URL(request.url);
+    for (const key of url.searchParams.keys()) {
+      if (key !== 'dc') throw new BadRequestError('PvP team details only accept dc');
+    }
+    const dc = parseDc(url);
+    const teamId = id.toLowerCase();
+    return await respondWithCache(request, env, cacheKey('pvpteam', dc, teamId), TTL_DEFAULT, async () => {
+      const html = await fetchUpstreamText(`https://${dc}.finalfantasyxiv.com/lodestone/pvpteam/${teamId}/`);
+      return new PvPTeamParser().parse(html, teamId);
+    });
+  } catch (error) {
+    return errorResponse(error, request);
+  }
+}
+
 async function handleShellRequest(request: Request, env: Env, kind: ShellKind, id: string): Promise<Response> {
   try {
     if (!validShellId(kind, id)) throw new BadRequestError('Invalid linkshell ID');
@@ -518,13 +541,17 @@ const SEARCH_MAX_NAME_LENGTH = 40;
 // The only parameters a search takes. Any other one is a 400: a filter under another name (Lodestone's
 // own `worldname` instead of `world`, or a typo) would otherwise search every world without a word.
 const SEARCH_PARAMETERS = new Set(['name', 'world', 'page', 'dc']);
-const CWLS_PARAMETERS = new Set(['name', 'region', 'page', 'dc']);
+const REGION_PARAMETERS = new Set(['name', 'region', 'page', 'dc']);
 const REGIONS = new Map([['', ''], ['jp', '_region_1'], ['na', '_region_2'], ['eu', '_region_3'], ['oc', '_region_4']]);
 
 // A search is kept nowhere. Not in KV: its free plan allows 1,000 writes a day, and searches are more
 // frequent than looking up a character. Not in the Cache API either, which would do but is not needed.
 // FetchedAt is the time of this fetch.
-type SearchKind = 'character' | 'freecompany' | ShellKind;
+type SearchKind = 'character' | 'freecompany' | 'pvpteam' | ShellKind;
+
+function usesRegion(kind: SearchKind): boolean {
+  return kind === 'cwls' || kind === 'pvpteam';
+}
 
 async function handleSearchRequest(request: Request, kind: SearchKind): Promise<Response> {
   try {
@@ -539,7 +566,7 @@ async function handleSearchRequest(request: Request, kind: SearchKind): Promise<
 }
 
 function parseSearchQuery(url: URL, kind: SearchKind) {
-  const allowed = kind === 'cwls' ? CWLS_PARAMETERS : SEARCH_PARAMETERS;
+  const allowed = usesRegion(kind) ? REGION_PARAMETERS : SEARCH_PARAMETERS;
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key)) {
       throw new BadRequestError('Unknown search parameter');
@@ -564,8 +591,8 @@ function parseSearchQuery(url: URL, kind: SearchKind) {
     throw new BadRequestError(`Invalid page. Use a whole number from 1 to ${SEARCH_MAX_PAGE}`);
   }
 
-  const location = kind === 'cwls' ? REGIONS.get(url.searchParams.get('region') ?? '') : world;
-  if (location === undefined) throw new BadRequestError('Invalid CWLS region');
+  const location = usesRegion(kind) ? REGIONS.get(url.searchParams.get('region') ?? '') : world;
+  if (location === undefined) throw new BadRequestError('Invalid search region');
   return { name, location, page };
 }
 
@@ -581,7 +608,7 @@ async function fetchSearchData(
   const url = new URL(`https://${dc}.finalfantasyxiv.com/lodestone/${path}/`);
   url.searchParams.set('q', name);
   // Omitting dcname selects the language site's home region; an explicit empty value selects all.
-  url.searchParams.set(kind === 'cwls' ? 'dcname' : 'worldname', location);
+  url.searchParams.set(usesRegion(kind) ? 'dcname' : 'worldname', location);
   url.searchParams.set('page', String(page));
 
   let html: string;
@@ -599,6 +626,7 @@ async function fetchSearchData(
   }
 
   // 解析 HTML 並提取搜尋結果
+  if (kind === 'pvpteam') return new PvPTeamSearchParser().parse(html);
   if (kind === 'cwls' || kind === 'linkshell') return new LinkshellSearchParser(kind).parse(html);
   const parser = kind === 'freecompany' ? new FreeCompanySearchParser() : new CharacterSearchParser();
   return parser.parse(html);

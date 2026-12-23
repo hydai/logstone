@@ -39,7 +39,7 @@ npx tsc --noEmit
    - Character routes: `/character/{id}`, `/character/{id}/classjob`, `/character/{id}/achievements`, `/character/{id}/minions`, `/character/{id}/mounts`
    - Free Company routes: `/freecompany/{id}`, `/freecompany/{id}/members`
    - Linkshell routes: `/cwls/{id}` and `/linkshell/{id}` use one cached page per language, kind, ID and page for both heading and members. Treat IDs as strings.
-   - Search routes: `/search/character`, `/search/freecompany`, `/search/linkshell` with `?name=&world=&page=`; `/search/cwls` uses `region` (jp/na/eu/oc) instead of `world`. Always send `dcname=` for all CWLS regions. No search uses KV or Cache API.
+   - Search routes: `/search/character`, `/search/freecompany`, `/search/linkshell` with `?name=&world=&page=`; `/search/cwls` and `/search/pvpteam` use `region` (jp/na/eu/oc) instead of `world`. Always send `dcname=` for all regions. No search uses KV or Cache API.
    - Language site: All endpoints accept `?dc={na|jp}` parameter (defaults to `na`); `dc` picks which language site of Lodestone is read (`na` = English, `jp` = Japanese), so `jp` gives Japanese text
    - Cache TTL: 24 hours for basic data, 48 hours for achievements/collections
    - Every success carries `FetchedAt`, the ISO time the data was fetched from Lodestone (a cache hit reports the time of the first fetch)
@@ -56,6 +56,7 @@ npx tsc --noEmit
    - `minion-parser.ts`: Minion collection data (name and icon of each minion)
    - `mount-parser.ts`: Mount collection data (name and icon of each mount)
    - `search-parser.ts`: EntryPageParser and SearchParser share character rows and pagination across searches and rosters.
+   - `pvpteam-parser.ts`: `/pvpteam/{id}` returns the header and roster from a single page, cached per language and 40-digit hex ID. Keep the team role, class level, Grand Company rank and match count distinct.
    - `linkshell-parser.ts`: one search and one detail parser shared by both shell types; do not include the nested region in the CWLS name.
 
 3. **Shared helpers** (`src/lib/`):
@@ -139,10 +140,10 @@ The `wrangler.toml` file contains:
 - Character search by name and world, each match with its Free Company
 - Free Company search by name and world
 - CWLS and Linkshell search, profiles and paginated rosters
+- PvP team search, team details and members
 - EstimatedAverageItemLevel on whole equipment sets, calculated by `src/lib/item-level.ts` (nullable, not an official value)
 
 ### Not Implemented ❌
-- PvP Team details
 - Exact in-game average item level for ambiguous weapon and multi-slot gear cases
 
 ## Common Patterns
@@ -166,6 +167,7 @@ The `wrangler.toml` file contains:
   - `profile/classjob.json` is upstream's file at commit 245db29, byte for byte
   - `profile/mount.json` and `profile/minion.json` are written for the mobile pages
   - `search/freecompany.json` uses the entry fields from 245db29, with a string ID and ordered crest layers. Page selectors are shared with character search.
+  - `pvpteam/shared.json` adapts a96d68b's desktop selectors: string IDs, region instead of DC, match counts next to the battle icon rather than a hardcoded list position.
   - `linkshell/shared.json` adapts a96d68b to both shell types. Keep Logstone independent: references are design inputs, not forks, submodules, upstream build steps or runtime dependencies. Maintain local fixtures and validate changes against both language sites.
   - `search/character.json` is upstream's file at commit 245db29 plus `ENTRY.FREE_COMPANY` (the company's ID and name) and `TOTAL`
   - `freecompany/freecompany.json`: the `GRAND_COMPANY` and `RANKING` regexes also read the Japanese page, and the grand company name comes without the space before its standing

@@ -83,7 +83,7 @@ export abstract class EntryPageParser<T> {
     };
   }
 
-  private extractResults(document: Document): T[] {
+  protected extractResults(document: Document | Element): T[] {
     const results: T[] = [];
 
     for (const element of this.querySelectorAll(document, searchSelectors.ENTRY.ROOT.selector)) {
@@ -299,9 +299,9 @@ export abstract class EntryPageParser<T> {
     }
   }
 
-  protected extractCharacter(element: Element): CharacterSearchResult | null {
+  protected extractCharacter(element: Element, idField: SelectorDefinition = searchSelectors.ENTRY.ID): CharacterSearchResult | null {
     const entry = searchSelectors.ENTRY;
-    const id = Number(this.extractField(element, entry.ID)?.ID);
+    const id = Number(this.extractField(element, idField)?.ID);
     const name = this.extractField(element, entry.NAME);
     if (!Number.isSafeInteger(id) || id <= 0 || !name) return null;
 

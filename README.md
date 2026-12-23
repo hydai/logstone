@@ -6,7 +6,7 @@ Cloudflare Workers 版本的 Nodestone - FFXIV Lodestone 解析服務。提供�
 
 - 🚀 使用 Cloudflare Workers 部署，全球低延遲
 - 💾 整合 KV 儲存進行智慧快取，減少對 Lodestone 的請求
-- ⏱️ 分層快取策略（基本資料 24 小時，成就/收藏品 48 小時；四種搜尋都不快取）
+- ⏱️ 分層快取策略（基本資料 24 小時，成就/收藏品 48 小時；五種搜尋都不快取）
 - 🔄 自動處理快取過期和更新
 - 🕒 每個成功的回應都有 `FetchedAt`，標明資料是什麼時候從官網抓的
 - 🚦 失敗時回傳對應的狀態碼和錯誤代碼（400、403、404、502、500）
@@ -710,6 +710,35 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 }
 ```
 
+### 16～17. PvP 小隊
+
+| API | 用途 |
+|---|---|
+| `GET /search/pvpteam?name=Moon&region=jp&page=1&dc=na` | 用英文版官網搜尋日本區的小隊，回傳 `Results`、`Pagination`、`FetchedAt`，不快取 |
+| `GET /pvpteam/{id}?dc=jp` | 用日文版官網讀取小隊及全體成員，同一頁、無分頁，快取 24 小時 |
+
+搜尋與 CWLS 的規則相同：`name` 必填（1～40 字），`region` 可用 `jp`、`na`、`eu`、`oc` 或省略以搜尋全部區域。`page` 為 1～20，預設 1；不接受 `world`。`dc` 只選語言。每筆結果包含 `ID`、`Name`、`Region`、`Crest`，請用完整的 40 位十六進位字串 `ID` 查詳情。詳情只接受 `dc`，回應範例：
+
+```json
+{
+  "PvPTeam": {
+    "ID": "0abc0abc0abc0abc0abc0abc0abc0abc0abc0abc",
+    "Name": "Stars & Sky", "Region": "Japan",
+    "Crest": ["https://example.com/bottom.png", "https://example.com/top.png"],
+    "FormedAt": "2024-01-01T00:00:00.000Z"
+  },
+  "Members": [{
+    "ID": 12345678, "Name": "Sky Example", "World": "Tiamat", "DC": "Gaia",
+    "Avatar": "https://example.com/avatar.png", "FreeCompany": null,
+    "Rank": "Serpent Captain", "RankIcon": "https://example.com/gc.png",
+    "TeamRole": "Leader", "Matches": 0
+  }],
+  "FetchedAt": "2026-12-23T12:00:00.000Z"
+}
+```
+
+`Crest` 由底層至頂層排列，不含外框。`FormedAt` 缺少時為 `null`。`TeamRole` 是隊內職位，`Rank` 是大國防聯軍軍階，兩者皆可為 `null`。`Matches` 是該成員的比賽場數，沒有欄位時為 `null`，不同於 0 場。無法辨識隊名、區域或任何成員的頁面回 502，不快取。
+
 ## 資料時間（FetchedAt）
 
 每個成功的回應最外層都有 `FetchedAt`（ISO 8601 格式的字串，例如 `"2026-11-08T02:30:00.000Z"`），是 Worker 從官網抓到這份資料的時間。快取命中時是當初抓的時間，不是這次請求的時間，可以拿它判斷資料有多舊。
@@ -720,7 +749,7 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
 
 | 狀態碼 | `error` | 意思 |
 |---|---|---|
-| 400 | `bad_request` | 參數不對：`dc` 不是 `na` 或 `jp`、`page` 不是 1 以上的整數；聯絡貝 ID 格式錯誤；搜尋另外還有名字、伺服器或區域、頁數（1～20）不合規則，或帶了這四個以外的參數 |
+| 400 | `bad_request` | 參數不對：`dc` 不是 `na` 或 `jp`、`page` 不是 1 以上的整數；聯絡貝或 PvP 小隊 ID 格式錯誤；搜尋另外還有名字、伺服器或區域、頁數（1～20）不合規則，或帶了這四個以外的參數 |
 | 403 | `private` | 官網拒絕顯示這一頁，因為玩家沒有公開（例如成就） |
 | 404 | `not_found` | 官網沒有這個角色或自由部隊 |
 | 500 | `internal` | Worker 自己的程式錯誤 |
@@ -736,12 +765,12 @@ curl -H 'Origin: https://ff14.tw' 'http://127.0.0.1:8787/search/freecompany?name
   - 部隊成員頁一個成員都讀不到（部隊至少有會長）
   - 寵物或坐騎的頁面寫了總數卻讀不到任何一列，或讀不到任何一列而且不是官網的手機版頁面（空白頁、別人的頁面，或官網不理會手機版 User-Agent 而回的電腦版頁面；就算一隻都沒有，手機版頁面也有它的版面）
   - 搜尋頁讀不到任何一列、頁面沒有寫「沒有符合」、總數也不是 0
-- 四種搜尋不會有 404 和 403：官網的搜尋頁沒有符合時也是 200，所以搜尋遇到官網回 404 或 403，一律是 502
+- 五種搜尋不會有 404 和 403：官網的搜尋頁沒有符合時也是 200，所以搜尋遇到官網回 404 或 403，一律是 502
 - 例外：請求來源不是 ff14.tw 時回純文字 `Forbidden`（403），路徑不存在時回純文字 `Not Found`（404），這兩種不是 JSON
 
 ## 回應標頭
 
-- `X-Cache-Status`: `HIT` (快取命中) 或 `MISS` (快取未命中)；四種搜尋沒有快取，也就沒有這個標頭
+- `X-Cache-Status`: `HIT` (快取命中) 或 `MISS` (快取未命中)；五種搜尋沒有快取，也就沒有這個標頭
 - `Access-Control-Allow-Origin`: 允許來自 ff14.tw 網域
 
 ## 快取
@@ -754,13 +783,13 @@ v3:equipment:<dc>:<ID>:<slot>
 v3:<端點>:<dc>:<ID>:page<頁碼>    # 有分頁的端點（成就、部隊成員）
 ```
 
-例如 `v3:character:na:123456`、`v3:achievements:jp:123456:page2`、`v3:members:na:123456789:page1`。端點名稱是 `character`、`classjob`、`achievements`、`minions`、`mounts`、`equipment`、`freecompany`、`members`、`cwls`、`linkshell`。
+例如 `v3:character:na:123456`、`v3:achievements:jp:123456:page2`、`v3:members:na:123456789:page1`。端點名稱是 `character`、`classjob`、`achievements`、`minions`、`mounts`、`equipment`、`freecompany`、`members`、`cwls`、`linkshell`、`pvpteam`。
 
 - `character`、`classjob`、`freecompany`、`members` 保留 `CACHE_TTL`（預設 24 小時）；`achievements`、`minions`、`mounts` 變動比較慢，保留兩倍（48 小時）
 - 每個項目寫入時都設了和它的保留時間一樣長的過期時間（KV 最短接受 60 秒），過期後 KV 會自己刪掉
 - 開頭的 `v3` 是快取版本。解析器回傳的內容改變時就加一號，舊版本的項目不會再被讀到，過期後也就從 KV 消失；v2 以前的 Worker 寫的項目沒有設過期時間，會一直留在 KV 裡
 - 寫入 KV 失敗（例如免費方案一天 1,000 次的寫入用完）時照樣回 200，只是這次的結果沒有存起來，下一次請求會再問官網
-- 四種搜尋都不經過 KV
+- 五種搜尋都不經過 KV
 
 ## 環境變數
 
@@ -785,7 +814,7 @@ npm test
 npx tsc --noEmit   # 型別檢查
 ```
 
-要用 `test.html` 手動測試 15 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
+要用 `test.html` 手動測試 17 個 API，執行下列指令後開啟終端機顯示的 `http://127.0.0.1:8787/`，不要直接開啟檔案：
 
 ```bash
 npm run test:ui
@@ -794,7 +823,7 @@ npm run test:ui
 這會用 `scripts/test-ui.mjs` 啟動本機 Wrangler，僅替來自該頁面的查詢模擬 `https://ff14.tw` 來源。查詢使用本機 KV，未命中時會連線到真實官網。`npm run dev` 和正式部署仍使用 `src/index.ts`，不提供測試頁。
 
 測試頁面功能：
-- 分頁式介面（角色、自由部隊、收藏品、搜尋與聯絡貝）
+- 分頁式介面（角色、自由部隊、收藏品、搜尋與社群詳情）
 - 快速測試按鈕
 - 結果複製功能
 - 快取狀態顯示
@@ -809,9 +838,9 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 
 也可在 `npm run dev` 啟動後執行 `LOGSTONE_URL=http://127.0.0.1:8787 node scripts/smoke.mjs`。加上 `--equipment` 會額外檢查兩種語言的 `Body` 和整套裝備（合計 22 次 API 請求，請選身體格有裝備的角色）。冷查詢會產生多次官網請求，預設排程不啟用。
 
-加上 `--shells` 會從搜尋結果動態選取兩種聯絡貝，檢查各自的詳情與成員（兩種語言共增加 8 次請求）。可和 `--equipment` 一起使用。
+加上 `--shells` 會從搜尋結果動態選取兩種聯絡貝，檢查各自的詳情與成員（兩種語言共增加 8 次請求）。`--pvpteam` 會檢查兩種語言的 PvP 小隊搜尋與詳情（增加 4 次請求）。三個選項可同時使用，完整檢查共 34 次 API 請求。
 
-腳本預設以 `https://ff14.tw` 為 Origin，依序查詢 9 個端點的 NA、JP 版本（不含裝備與聯絡貝端點），檢查 CORS、快取標頭、FetchedAt、必要資料、成就和收藏品的日文名稱，以及自由部隊搜尋的資料中心篩選、分頁與 ID 格式。這會產生 18 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
+腳本預設以 `https://ff14.tw` 為 Origin，依序查詢 9 個端點的 NA、JP 版本（不含裝備、聯絡貝與 PvP 小隊端點），檢查 CORS、快取標頭、FetchedAt、必要資料、成就和收藏品的日文名稱，以及自由部隊搜尋的資料中心篩選、分頁與 ID 格式。這會產生 18 次真實請求，可能寫入 KV；HIT 只驗證快取內容，不代表官網當下可用。
 
 在 GitHub Settings → Secrets and variables → Actions → Variables 設定 `LOGSTONE_URL` 後，`smoke.yml` 才會執行（每日 UTC 04:23 或手動觸發）。失敗時會開一張附有執行日誌連結的 GitHub Issue；同名的機器人 Issue 尚未關閉時不重複開單，確認恢復後請手動關閉。郵件通知依 GitHub 個人設定。可用 `CHARACTER_ID` 和 `FC_ID` 覆寫 `test.html` 的範例 ID。請選擇成就、寵物、坐騎皆公開且非空的角色；若回傳 403、404 或空資料，先確認樣本是否仍符合條件。
 
@@ -819,7 +848,6 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 
 - `dc` 只能選英文版（`na`）或日文版（`jp`）官網；兩個官網查得到的角色一樣，不分資料中心
 - CORS 限制：只允許來自 ff14.tw 網域的請求
-- 尚未提供 PvP 小隊詳細資料
 - 搜尋最多接受第 20 頁
 
 ## 專案架構
@@ -837,6 +865,7 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 │   │   ├── minion-parser.ts        # 寵物收集解析
 │   │   ├── mount-parser.ts          # 坐騎收集解析
 │   │   ├── linkshell-parser.ts      # CWLS 與 Linkshell 共用詳情、成員及搜尋
+│   │   ├── pvpteam-parser.ts        # PvP 小隊搜尋、隊徽及成員
 │   │   └── search-parser.ts         # 共用分頁與角色、部隊搜尋
 │   └── lib/
 │       ├── http.ts           # 錯誤類別與狀態碼、快取鍵、FetchedAt、dc 與 page 參數
@@ -854,13 +883,14 @@ LOGSTONE_URL=https://your-worker.workers.dev node scripts/smoke.mjs
 - [x] 自由部隊搜尋功能
 - [x] 跨界聯絡貝（CWLS）支援
 - [x] 聯絡貝（Linkshell）支援
-- [ ] PvP 小隊詳細資訊
+- [x] PvP 小隊搜尋、詳情與成員
 - [x] 裝備名稱與單件物品等級
 
 ## CSS Selectors 來源
 
 Logstone 自行維護 API、解析與測試。上游僅供參考，建置與執行不需 fork、同步或下載其他專案。CSS selectors 參考 https://github.com/xivapi/lodestone-css-selectors ，調查紀錄見 [上游比較](docs/upstream-review.md)。
 
+- `pvpteam/shared.json` 參考 `a96d68b` 的 PvP 搜尋、詳情與成員定義，改用區域、字串 ID 和比賽圖示定位場數。
 - `linkshell/shared.json` 以 `a96d68b` 的 CWLS、Linkshell 定義及官網桌面版為基礎，兩者共用成員欄位與分頁，區分跨區 Region 和一般 World/DC。
 
 以上游的檔案為底，只改必要的地方：

@@ -200,7 +200,7 @@
         <button class="tab active" onclick="switchTab('character', this)">角色資料</button>
         <button class="tab" onclick="switchTab('freecompany', this)">自由部隊</button>
         <button class="tab" onclick="switchTab('collection', this)">收藏品</button>
-        <button class="tab" onclick="switchTab('search', this)">搜尋與聯絡貝</button>
+        <button class="tab" onclick="switchTab('search', this)">搜尋與社群詳情</button>
     </div>
 
     <div id="search-tab" class="tab-content">
@@ -213,6 +213,7 @@
                     <option value="freecompany">自由部隊</option>
                     <option value="cwls">跨界聯絡貝（CWLS）</option>
                     <option value="linkshell">聯絡貝（Linkshell）</option>
+                    <option value="pvpteam">PvP 小隊</option>
                 </select>
             </div>
             <div class="input-group">
@@ -224,7 +225,7 @@
                 <input id="search-world" name="world" type="text" placeholder="Tiamat 或 _dc_Gaia（選填）">
             </div>
             <div class="input-group">
-                <label for="search-region">CWLS 區域：</label>
+                <label for="search-region">CWLS / PvP 區域：</label>
                 <select id="search-region" name="region" disabled>
                     <option value="">全部</option><option value="jp">日本</option><option value="na">北美</option>
                     <option value="eu">歐洲</option><option value="oc">大洋洲</option>
@@ -236,10 +237,10 @@
             </div>
             <button type="submit">搜尋</button>
         </form>
-        <form id="shell-form" hidden class="section" onsubmit="event.preventDefault(); submitShell(this)">
-            <h2>依上方聯絡貝類別查詢資料與成員</h2>
-            <label>ID <input required name="shellId" type="text" pattern="[0-9a-fA-F]+" placeholder="貼上搜尋結果的 ID"></label>
-            <label>頁碼 <input required name="page" type="number" min="1" value="1"></label>
+        <form id="community-form" hidden class="section" onsubmit="event.preventDefault(); submitCommunity(this)">
+            <h2>依上方社群類別查詢資料與成員</h2>
+            <label>ID <input required name="communityId" type="text" pattern="[0-9a-fA-F]+" placeholder="貼上搜尋結果的 ID"></label>
+            <label id="community-page">頁碼 <input required name="page" type="number" min="1" value="1"></label>
             <button type="submit">查詢</button>
         </form>
         <div id="search-result" class="result" style="display:none;"></div>
@@ -348,17 +349,21 @@
     </div>
 
     <script>
-        function submitShell(form) {
+        function submitCommunity(form) {
             const data = new FormData(form);
             const kind = document.getElementById('search-kind').value;
-            makeRequest(`/${kind}/${data.get('shellId')}?page=${data.get('page')}`, 'search-result');
+            const page = kind === 'pvpteam' ? '' : `?page=${data.get('page')}`;
+            makeRequest(`/${kind}/${data.get('communityId')}${page}`, 'search-result');
         }
 
         function updateSearchKind() {
             const kind = document.getElementById('search-kind').value;
-            document.getElementById('search-world').disabled = kind === 'cwls';
-            document.getElementById('search-region').disabled = kind !== 'cwls';
-            document.getElementById('shell-form').hidden = !['cwls', 'linkshell'].includes(kind);
+            const regional = kind === 'cwls' || kind === 'pvpteam';
+            document.getElementById('search-world').disabled = regional;
+            document.getElementById('search-region').disabled = !regional;
+            document.getElementById('community-form').hidden = !regional && kind !== 'linkshell';
+            document.getElementById('community-page').hidden = kind === 'pvpteam';
+            document.querySelector('#community-page input').disabled = kind === 'pvpteam';
             document.getElementById('search-result').style.display = 'none';
         }
 
